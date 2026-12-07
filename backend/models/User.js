@@ -12,6 +12,15 @@ const notificationPrefsSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const pushTokenSchema = new mongoose.Schema(
+  {
+    token: { type: String, required: true },
+    platform: { type: String, enum: ['android', 'ios'], default: 'android' },
+    updatedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const userSchema = mongoose.Schema(
   {
     fullName: {
@@ -96,6 +105,13 @@ const userSchema = mongoose.Schema(
       type: [String],
       default: [],
     },
+    // Phones signed in to this account, for push notifications (FCM). Never
+    // sent to the app: load with .select('+pushTokens').
+    pushTokens: {
+      type: [pushTokenSchema],
+      default: [],
+      select: false,
+    },
     authProvider: {
       type: String,
       enum: ['local', 'google', 'phone'],
@@ -116,6 +132,9 @@ const userSchema = mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Finding which account a phone is on when it signs in again.
+userSchema.index({ 'pushTokens.token': 1 });
 
 // Older accounts may hold interest values the app no longer offers.
 userSchema.methods.knownInterests = function () {

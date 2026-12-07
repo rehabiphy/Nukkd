@@ -2,7 +2,7 @@ import User from '../models/User.js';
 import generateToken from '../utils/generateToken.js';
 import { uploadFile } from '../services/storageService.js';
 import { sendEmail } from '../utils/sendEmail.js';
-import { OAuth2Client } from 'google-auth-library';
+import { verifyGoogleIdToken } from '../services/googleAuthService.js';
 import { CONNECTION_PREFERENCES, DEFAULT_NOTIFICATION_PREFS, PROFILE_VISIBILITY } from '../config/catalog.js';
 import Locality from '../models/Locality.js';
 
@@ -234,48 +234,28 @@ export const resendOtp = async (req, res) => {
   }
 };
 
-const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
-
 // @desc    Google Sign In & Auth
 // @route   POST /api/auth/google-login
 // @access  Public
 export const googleLogin = async (req, res) => {
   try {
-    const { idToken } = req.body;
-
-    if (!idToken) {
-      return res.status(400).json({ message: 'ID Token is required' });
+    let google;
+    try {
+      google = await verifyGoogleIdToken(req.body?.idToken);
+    } catch (err) {
+      return res.status(err.status || 401).json({ message: err.message });
     }
-
-    let email, name, picture;
-
-    // Check if it's a mock token for local testing without configured client ID
-    if (idToken.startsWith('mock_')) {
-      email = idToken.split('_')[1] || 'mockuser@gmail.com';
-      name = 'Mock Google User';
-      picture = 'https://lh3.googleusercontent.com/a/default-user';
-    } else {
-      try {
-        const ticket = await client.verifyIdToken({
-          idToken,
-          audience: process.env.GOOGLE_CLIENT_ID,
-        });
-        const payload = ticket.getPayload();
-        email = payload.email;
-        name = payload.name;
-        picture = payload.picture;
-      } catch (err) {
-        return res.status(401).json({ message: 'Invalid Google Token: ' + err.message });
-      }
-    }
+    const { email, name, picture } = google;
 
     // Find or create user
-    let user = await User.findOne({ email });
+    let user = await User.findOne(emailQuery(email));
 
     if (user) {
       if (user.authProvider !== 'google') {
         user.authProvider = 'google';
         user.profilePicUrl = user.profilePicUrl || picture;
+        // Google has verified the address, so no email OTP is needed.
+        user.isVerified = true;
         await user.save();
       }
     } else {

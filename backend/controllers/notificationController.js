@@ -1,6 +1,7 @@
 import { DEFAULT_NOTIFICATION_PREFS } from '../config/catalog.js';
 import Notification from '../models/Notification.js';
 import User from '../models/User.js';
+import { registerDevice, unregisterDevice } from '../services/pushService.js';
 import { badRequest, notFound } from '../utils/httpError.js';
 import { paged, pagination } from '../utils/query.js';
 
@@ -48,6 +49,33 @@ export const markRead = async (req, res) => {
 export const markAllRead = async (req, res) => {
   const result = await Notification.updateMany({ userId: req.user._id, read: false }, { read: true });
   res.json({ marked: result.modifiedCount, unreadCount: 0 });
+};
+
+const PLATFORMS = ['android', 'ios'];
+
+const deviceToken = (body) => {
+  const token = String(body?.token || '').trim();
+  if (!token || token.length > 4096) {
+    throw badRequest('Send the device token');
+  }
+  return token;
+};
+
+// @desc    Remember this phone for push notifications (its FCM token)
+// @route   POST /api/notifications/devices  { token, platform: 'android' | 'ios' }
+// @access  Private
+export const addDevice = async (req, res) => {
+  const platform = PLATFORMS.includes(req.body?.platform) ? req.body.platform : 'android';
+  await registerDevice(req.user._id, deviceToken(req.body), platform);
+  res.status(204).end();
+};
+
+// @desc    Stop push notifications to this phone (on sign-out)
+// @route   DELETE /api/notifications/devices  { token }
+// @access  Private
+export const removeDevice = async (req, res) => {
+  await unregisterDevice(req.user._id, deviceToken(req.body));
+  res.status(204).end();
 };
 
 // @desc    Notification preferences (Settings > Notifications)

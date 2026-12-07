@@ -5,3 +5,8 @@ dist/
 build/
 coverage/
 *.log
+
+# Firebase service account key: its values live in .env (FIREBASE_*)
+firebase_service.json
+*serviceAccount*.json
+*-firebase-adminsdk-*.json

@@ -17,6 +17,26 @@ npm run dev    # or: npm start
 `APP_TIME_ZONE` (`Asia/Kolkata`, used for shop opening hours and the
 "today"/"weekend" filters).
 
+`GOOGLE_CLIENT_ID` is the **Web** OAuth client, the app's `webClientId`.
+
+Push notifications (FCM) need the Firebase service account, from Firebase >
+Project settings > Service accounts > Generate new private key. Copy three of
+its values into `.env`, the key on one line with `\n` for the line breaks, and
+never commit the JSON file:
+
+```
+FIREBASE_PROJECT_ID=nukkd-501116
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-...@nukkd-501116.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+```
+
+Without them the server runs with push off. `npm run check:push` checks the
+key and FCM against Google; `npm run check:push -- <fcmToken>` also sends a
+test push to that phone. `npm test` runs the tests.
+
+`ALLOW_MOCK_GOOGLE_LOGIN=true` lets `mock_<email>` tokens sign in on a
+developer machine. Never set it on the server: it signs in as anyone.
+
 ## Layout
 
 ```
@@ -146,6 +166,8 @@ All paths start with `/api`. 🔒 = needs a token. Other endpoints work for gues
 | GET 🔒 | `/notifications`, `/notifications/unread-count` | |
 | PATCH 🔒 | `/notifications/:id/read` | |
 | POST 🔒 | `/notifications/read-all` | |
+| POST 🔒 | `/notifications/devices` | `{ token, platform }`: this phone's FCM token, after sign-in |
+| DELETE 🔒 | `/notifications/devices` | `{ token }`: on sign-out |
 | GET / PUT 🔒 | `/notifications/preferences` | `{ push, message, comment, listing, shop, activity, community, connection }` |
 | GET 🔒 | `/saved?kind=listing\|shop\|post\|activity\|profile`, `/saved/counts` | |
 | POST / DELETE 🔒 | `/saved` `{ kind, targetId }` / `/saved/:kind/:targetId` | Save / unsave |
