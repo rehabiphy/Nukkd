@@ -12,6 +12,8 @@ const profileFields = (user) => ({
   bio: user.bio || '',
   publicDetails: user.publicDetails || '',
   localityId: user.localityId || null,
+  city: user.city || '',
+  state: user.state || '',
   visibility: user.visibility || 'everyone',
   connectionPreference: user.connectionPreference || 'open',
   showLocality: user.showLocality !== false,
@@ -376,6 +378,11 @@ export const updateProfile = async (req, res) => {
     if (req.body.bio !== undefined) user.bio = req.body.bio;
     if (req.body.publicDetails !== undefined) user.publicDetails = req.body.publicDetails;
     if (req.body.showLocality !== undefined) user.showLocality = !!req.body.showLocality;
+    if (req.body.city !== undefined) {
+      // A city and its state are saved together; clearing the city clears both.
+      user.city = String(req.body.city || '').trim();
+      user.state = user.city ? String(req.body.state || '').trim() : '';
+    }
     if (req.body.visibility !== undefined) {
       if (!PROFILE_VISIBILITY.includes(req.body.visibility)) {
         return res.status(400).json({ message: 'Choose who can find you' });

@@ -78,6 +78,20 @@ const userSchema = mongoose.Schema(
       type: String,
       ref: 'Locality',
     },
+    // The city the user lives in, found from their location or chosen from
+    // the list ("Mumbai", "Maharashtra"). Coordinates are never stored.
+    city: {
+      type: String,
+      trim: true,
+      maxlength: [80, 'Choose a city from the list'],
+      default: '',
+    },
+    state: {
+      type: String,
+      trim: true,
+      maxlength: [80, 'Choose a city from the list'],
+      default: '',
+    },
     // ---- Privacy (Settings > Privacy) ----
     visibility: {
       type: String,
