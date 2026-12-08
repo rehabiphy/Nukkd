@@ -1,66 +1,71 @@
-import React, { useState, useEffect } from 'react';
-import {
-  StatusBar,
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  SafeAreaView,
-  useColorScheme,
-} from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { 
-  Compass, 
-  ShoppingBag, 
-  Users, 
-  Clock, 
-  User 
-} from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StatusBar, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import apiClient from './src/api/apiClient';
+import apiClient, { TOKEN_KEY, errorMessage, setUnauthorizedHandler } from './src/api/apiClient';
+import { ToastProvider, useToast } from './src/core/components';
+import { NavigationProvider } from './src/core/navigation/NavigationContext';
+import { RootNavigator } from './src/core/navigation/RootNavigator';
+import { PushNotifications, unregisterFromPush } from './src/core/push';
+import { SessionContext } from './src/core/session';
+import { ThemeProvider, colors, createStyles, useTheme } from './src/core/theme';
+import { bootstrapSession, profileRepository } from './src/data/repositories';
+import { getState, resetStore } from './src/data/store';
+import { SplashWelcome } from './src/features/onboarding/OnboardingFlow';
 
-// Import components
-import { SplashWelcome } from './src/components/SplashWelcome';
-import { HomeSearch, SearchScreen, CategoryScreen } from './src/components/HomeSearch';
-import { MarketplaceFlow } from './src/components/MarketplaceFlow';
-import { ServicesFlow } from './src/components/ServicesFlow';
-import { CommunityFlow } from './src/components/CommunityFlow';
-import { OtherScreens } from './src/components/OtherScreens';
-import { ProfileScreen } from './src/components/ProfileScreen';
-import { NearbyActivitiesFlow } from './src/components/NearbyActivitiesFlow';
-import { MeetLocalsFlow } from './src/components/MeetLocalsFlow';
+// Minimum splash time, so the brand registers without delaying returning users.
+const SPLASH_MS = 1200;
+
+const EMPTY_ACCOUNT = {
+  phone: '',
+  fullName: '',
+  email: '',
+  dob: '',
+  gender: 'Prefer not to say',
+  interests: [],
+  profilePicUrl: '',
+  isGuest: false,
+};
+
+// The account fields the app keeps for Settings > Account, from /auth/me.
+const toAccount = (user) => ({
+  phone: user.phone || '',
+  fullName: user.fullName || '',
+  email: user.email || '',
+  dob: user.dob || '',
+  gender: user.gender || 'Prefer not to say',
+  interests: user.interests || [],
+  profilePicUrl: user.profilePicUrl || '',
+  isGuest: false,
+});
 
 function App() {
   return (
     <SafeAreaProvider>
-      <AppContent />
+      <ThemeProvider>
+        <ToastProvider>
+          <AppContent />
+        </ToastProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
 function AppContent() {
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  // Screens remount when the scheme changes so they pick up the new palette.
+  // Navigation state lives above them (NavigationProvider), so the user stays
+  // on the same screen.
+  const { scheme, isDark } = useTheme();
+
+  // 'splash' and the onboarding steps are handled by SplashWelcome; 'home'
+  // means the signed-in (or guest) app is showing.
   const [currentScreen, setCurrentScreen] = useState('splash');
   const [screenHistory, setScreenHistory] = useState([]);
-  
-  // Selected detailed elements
-  const [selectedExpert, setSelectedExpert] = useState(null);
-  const [selectedProduct, setSelectedProduct] = useState(null);
-  const [selectedBusiness, setSelectedBusiness] = useState(null);
-  const [selectedServiceCategory, setSelectedServiceCategory] = useState('All');
-  const [selectedLocalInterest, setSelectedLocalInterest] = useState('All');
+  const [userData, setUserData] = useState(EMPTY_ACCOUNT);
+  const [signedIn, setSignedIn] = useState(false);
 
-  // Global Session User Data
-  const [userData, setUserData] = useState({
-    phone: '',
-    fullName: '',
-    email: '',
-    dob: '',
-    gender: 'Prefer not to say',
-    interests: [],
-    isGuest: false
-  });
-
-  // Navigation handlers
   const navigateTo = (nextScreen) => {
     setScreenHistory((prev) => [...prev, currentScreen]);
     setCurrentScreen(nextScreen);
@@ -72,375 +77,197 @@ function AppContent() {
       setScreenHistory((prevHist) => prevHist.slice(0, -1));
       setCurrentScreen(prev);
     } else {
-      setCurrentScreen('home');
+      setCurrentScreen('welcome');
     }
   };
 
   useEffect(() => {
-    const checkLoginStatus = async () => {
-      const startTime = Date.now();
-      try {
-        const token = await AsyncStorage.getItem('userToken');
-        if (token) {
-          // Set authorization header globally
-          apiClient.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-          
-          const response = await apiClient.get('/auth/me');
-          const user = response.data;
-          
-          const normalizeInterests = (ints = []) => {
-            const idMap = {
-              '1': 'Services',
-              '2': 'Market',
-              '3': 'Stores',
-              '4': 'Healthcare',
-              '5': 'Events',
-              '6': 'Community',
-              '7': 'Safety',
-              '8': 'Deals'
-            };
-            return [...new Set(ints.map(item => idMap[item] || item))];
-          };
-
-          setUserData({
-            phone: user.phone || '',
-            fullName: user.fullName || '',
-            email: user.email || '',
-            dob: user.dob || '',
-            gender: user.gender || 'Prefer not to say',
-            interests: normalizeInterests(user.interests || []),
-            profilePicUrl: user.profilePicUrl || '',
-            isGuest: false
-          });
-
-          const elapsedTime = Date.now() - startTime;
-          const remainingTime = Math.max(0, 2000 - elapsedTime);
-          setTimeout(() => {
-            setCurrentScreen('home');
-          }, remainingTime);
-        } else {
-          const elapsedTime = Date.now() - startTime;
-          const remainingTime = Math.max(0, 2000 - elapsedTime);
-          setTimeout(() => {
-            setCurrentScreen('welcome');
-          }, remainingTime);
+    let cancelled = false;
+    const startTime = Date.now();
+    const finish = (screen) => {
+      const remaining = Math.max(0, SPLASH_MS - (Date.now() - startTime));
+      setTimeout(() => {
+        if (!cancelled) {
+          setCurrentScreen(screen);
         }
+      }, remaining);
+    };
+
+    const checkLoginStatus = async () => {
+      try {
+        const token = await AsyncStorage.getItem(TOKEN_KEY);
+        if (!token) {
+          finish('welcome');
+          return;
+        }
+        apiClient.defaults.headers.common.Authorization = `Bearer ${token}`;
+        const user = await profileRepository.loadMe();
+        if (cancelled) {
+          return;
+        }
+        setUserData(toAccount(user));
+        setSignedIn(true);
+        finish('home');
       } catch (err) {
         console.log('Auto-login error:', err);
-        await AsyncStorage.removeItem('userToken');
-        const elapsedTime = Date.now() - startTime;
-        const remainingTime = Math.max(0, 2000 - elapsedTime);
-        setTimeout(() => {
-          setCurrentScreen('welcome');
-        }, remainingTime);
+        // Only an expired session signs the user out; offline keeps the token.
+        if (err?.status === 401) {
+          await AsyncStorage.removeItem(TOKEN_KEY);
+          finish('welcome');
+          return;
+        }
+        toast.show(errorMessage(err, 'Could not restore your session.'), 'error');
+        finish('welcome');
       }
     };
 
     checkLoginStatus();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleLogout = async () => {
+  const inApp = currentScreen === 'home';
+
+  const logout = useCallback(async () => {
+    // Before the session token goes: the server needs it to forget this phone.
+    await unregisterFromPush();
     try {
-      await AsyncStorage.removeItem('userToken');
-      delete apiClient.defaults.headers.common['Authorization'];
+      await AsyncStorage.removeItem(TOKEN_KEY);
+      delete apiClient.defaults.headers.common.Authorization;
     } catch (e) {
       console.log('Logout token clear error:', e);
     }
+    resetStore();
+    setSignedIn(false);
     setScreenHistory([]);
-    setUserData({
-      phone: '',
-      fullName: '',
-      email: '',
-      dob: '',
-      gender: '',
-      interests: [],
-      isGuest: false
-    });
+    setUserData(EMPTY_ACCOUNT);
     setCurrentScreen('welcome');
-  };
+  }, []);
 
-  const handleTabClick = (targetTab) => {
-    if (currentScreen === targetTab) return;
-    setScreenHistory([]);
-    setCurrentScreen(targetTab);
-  };
+  // A signed-in request answered 401: the token expired or the account is
+  // gone. The failing action already explains it in a toast.
+  const loggingOut = useRef(false);
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      if (loggingOut.current) {
+        return;
+      }
+      loggingOut.current = true;
+      logout().finally(() => {
+        loggingOut.current = false;
+      });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
 
-  // Determine if a bottom navigation bar should be visible on the current screen
-  const isTabBarVisible = [
-    'home',
-    'marketplace',
-    'community',
-    'orders',
-    'profile'
-  ].includes(currentScreen);
-
-  const isDarkScreen = ['splash', 'welcome'].includes(currentScreen);
-
-  const renderActiveScreen = () => {
-    // A. ONBOARDING SCREENS SPLIT
-    if ([
-      'splash', 
-      'welcome', 
-      'location_perm', 
-      'notif_perm', 
-      'phone_login', 
-      'otp_verify', 
-      'create_account', 
-      'choose_interests'
-    ].includes(currentScreen)) {
-      return (
-        <SplashWelcome
-          currentScreen={currentScreen}
-          onNext={navigateTo}
-          onPrev={navigateBack}
-          userData={userData}
-          setUserData={setUserData}
-        />
-      );
+  // Entering the app: make sure the account is loaded, save what onboarding
+  // collected, then fetch badges, Saved, blocked people and so on.
+  useEffect(() => {
+    if (!inApp) {
+      return undefined;
     }
+    let cancelled = false;
+    const start = async () => {
+      const token = await AsyncStorage.getItem(TOKEN_KEY);
+      if (!cancelled) {
+        setSignedIn(!!token);
+      }
+      if (token && !getState().currentUserId) {
+        try {
+          const account = await saveOnboarding(await profileRepository.loadMe(), userData);
+          if (!cancelled) {
+            setUserData(toAccount(account));
+          }
+        } catch (err) {
+          if (!cancelled && err?.status !== 401) {
+            toast.show(errorMessage(err, 'Could not load your account.'), 'error');
+          }
+        }
+      }
+      await bootstrapSession();
+    };
+    start();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inApp]);
 
-    // B. HOME / GENERAL SEARCH
-    if (currentScreen === 'home') {
-      return (
-        <HomeSearch
-          onScreenChange={navigateTo}
-          onSelectExpert={setSelectedExpert}
-          onSelectProduct={setSelectedProduct}
-          onSelectBusiness={setSelectedBusiness}
-          userData={userData}
-          onSelectCategory={setSelectedServiceCategory}
-          onSelectLocalInterest={setSelectedLocalInterest}
-        />
-      );
-    }
+  const session = useMemo(
+    () => ({ account: { ...userData, isGuest: !signedIn }, setAccount: setUserData, logout }),
+    [userData, signedIn, logout],
+  );
 
-    if (currentScreen === 'activities') {
-      return (
-        <NearbyActivitiesFlow
-          onScreenChange={navigateTo}
-          onBack={navigateBack}
-          userData={userData}
-        />
-      );
-    }
-
-    if (currentScreen === 'meet_locals') {
-      return (
-        <MeetLocalsFlow
-          onBack={navigateBack}
-          onScreenChange={navigateTo}
-          initialInterest={selectedLocalInterest}
-        />
-      );
-    }
-
-    if (currentScreen === 'search') {
-      return (
-        <SearchScreen
-          onBack={navigateBack}
-          onScreenChange={navigateTo}
-          onSelectProduct={setSelectedProduct}
-        />
-      );
-    }
-
-    if (currentScreen === 'categories') {
-      return (
-        <CategoryScreen
-          onBack={navigateBack}
-          onScreenChange={navigateTo}
-          onSelectCategory={setSelectedServiceCategory}
-          onSelectLocalInterest={setSelectedLocalInterest}
-        />
-      );
-    }
-
-    // C. SERVICES DIRECTORY FLOW
-    if ([
-      'services', 
-      'expert_profile', 
-      'booking_flow', 
-      'booking_success'
-    ].includes(currentScreen)) {
-      return (
-        <ServicesFlow
-          currentScreen={currentScreen}
-          selectedExpert={selectedExpert}
-          onScreenChange={navigateTo}
-          onBack={navigateBack}
-          onSelectExpert={setSelectedExpert}
-          userData={userData}
-          setUserData={setUserData}
-          initialCategory={selectedServiceCategory}
-        />
-      );
-    }
-
-    // D. MARKETPLACE ACQUISITIONS FLOW
-    if ([
-      'marketplace', 
-      'product_details', 
-      'checkout', 
-      'order_success'
-    ].includes(currentScreen)) {
-      return (
-        <MarketplaceFlow
-          currentScreen={currentScreen}
-          selectedProduct={selectedProduct}
-          onScreenChange={navigateTo}
-          onBack={navigateBack}
-          onSelectProduct={setSelectedProduct}
-          userData={userData}
-          setUserData={setUserData}
-        />
-      );
-    }
-
-    // E. COMMUNITY & SHOP REGISTRATION
-    if ([
-      'community', 
-      'create_post', 
-      'businesses', 
-      'business_details'
-    ].includes(currentScreen)) {
-      return (
-        <CommunityFlow
-          currentScreen={currentScreen}
-          selectedBusiness={selectedBusiness}
-          onScreenChange={navigateTo}
-          onBack={navigateBack}
-          onSelectBusiness={setSelectedBusiness}
-          userData={userData}
-          setUserData={setUserData}
-        />
-      );
-    }
-
-    // F. SECONDARY SHEETS UTILITIES
-    if ([
-      'chat', 
-      'notifications', 
-      'wallet', 
-      'referral', 
-      'orders'
-    ].includes(currentScreen)) {
-      return (
-        <OtherScreens
-          currentScreen={currentScreen}
-          onScreenChange={navigateTo}
-          onBack={navigateBack}
-          userData={userData}
-          setUserData={setUserData}
-        />
-      );
-    }
-
-    // G. PROFILE TAB SCREEN
-    if (currentScreen === 'profile') {
-      return (
-        <ProfileScreen
-          onBack={navigateBack}
-          onScreenChange={navigateTo}
-          userData={userData}
-          setUserData={setUserData}
-          onLogout={handleLogout}
-        />
-      );
-    }
-
-    return null;
-  };
+  // The splash is a full orange brand screen; everything else sits on the
+  // cream page colour, with the tab bar's white strip at the bottom in-app.
+  const isBrandScreen = currentScreen === 'splash';
+  const topColor = isBrandScreen ? colors.primary : colors.background;
+  const bottomColor = isBrandScreen ? colors.primary : inApp ? colors.surface : colors.background;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: isDarkScreen ? '#070C24' : '#FFFFFF' }]}>
-      <StatusBar 
-        barStyle={isDarkScreen ? 'light-content' : 'dark-content'} 
-        backgroundColor={isDarkScreen ? '#070C24' : '#FFFFFF'} 
-      />
+    <View style={[styles.container, { backgroundColor: topColor }]}>
+      <StatusBar barStyle={isBrandScreen || isDark ? 'light-content' : 'dark-content'} backgroundColor={topColor} />
+      <View style={{ height: insets.top, backgroundColor: topColor }} />
       <View style={styles.screenWrapper}>
-        {renderActiveScreen()}
+        {inApp ? (
+          <SessionContext.Provider value={session}>
+            <NavigationProvider>
+              {signedIn ? <PushNotifications /> : null}
+              <RootNavigator key={scheme} />
+            </NavigationProvider>
+          </SessionContext.Provider>
+        ) : (
+          <SplashWelcome
+            key={scheme}
+            currentScreen={currentScreen}
+            onNext={navigateTo}
+            onPrev={navigateBack}
+            userData={userData}
+            setUserData={setUserData}
+          />
+        )}
       </View>
-
-      {/* --- DYNAMIC STICKY BOTTOM TAB NAVIGATION BAR --- */}
-      {isTabBarVisible && (
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            onPress={() => handleTabClick('home')}
-            style={styles.tabItem}
-          >
-            <Compass size={22} color={currentScreen === 'home' ? '#2563EB' : '#9CA3AF'} />
-            <Text style={[styles.tabItemText, currentScreen === 'home' ? styles.tabItemTextActive : null]}>Explore</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handleTabClick('marketplace')}
-            style={styles.tabItem}
-          >
-            <ShoppingBag size={22} color={currentScreen === 'marketplace' ? '#8B5CF6' : '#9CA3AF'} />
-            <Text style={[styles.tabItemText, currentScreen === 'marketplace' ? styles.tabItemTextActive : null]}>Buy/Sell</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handleTabClick('community')}
-            style={styles.tabItem}
-          >
-            <Users size={22} color={currentScreen === 'community' ? '#10B981' : '#9CA3AF'} />
-            <Text style={[styles.tabItemText, currentScreen === 'community' ? styles.tabItemTextActive : null]}>Community</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handleTabClick('orders')}
-            style={styles.tabItem}
-          >
-            <Clock size={22} color={currentScreen === 'orders' ? '#F59E0B' : '#9CA3AF'} />
-            <Text style={[styles.tabItemText, currentScreen === 'orders' ? styles.tabItemTextActive : null]}>Orders</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handleTabClick('profile')}
-            style={styles.tabItem}
-          >
-            <User size={22} color={currentScreen === 'profile' ? '#2563EB' : '#9CA3AF'} />
-            <Text style={[styles.tabItemText, currentScreen === 'profile' ? styles.tabItemTextActive : null]}>Profile</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-    </SafeAreaView>
+      <View style={{ height: insets.bottom, backgroundColor: bottomColor }} />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  screenWrapper: {
-    flex: 1,
-    overflow: 'hidden',
-  },
-  tabBar: {
-    height: 60,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingBottom: 4,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabItemText: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: '#9CA3AF',
-    marginTop: 2,
-  },
-  tabItemTextActive: {
-    color: '#111827',
-  },
-});
+// After onboarding, fills in what the account does not have yet: the name,
+// date of birth, gender and interests just entered, and the city and
+// locality picked.
+// Resolves to the account as saved.
+async function saveOnboarding(account, entered) {
+  const fields = {};
+  if (!account.fullName && entered.fullName && entered.fullName !== 'Guest User') {
+    fields.fullName = entered.fullName.trim();
+  }
+  if (!account.dob && entered.dob) {
+    fields.dob = entered.dob;
+  }
+  if (!account.gender && entered.gender) {
+    fields.gender = entered.gender;
+  }
+  if (!(account.interests || []).length && (entered.interests || []).length) {
+    fields.interests = entered.interests;
+  }
+  if (entered.localityId && entered.localityId !== account.localityId) {
+    fields.localityId = entered.localityId;
+  }
+  if (entered.city && (entered.city !== account.city || (entered.state || '') !== (account.state || ''))) {
+    fields.city = entered.city;
+    fields.state = entered.state || '';
+  }
+  if (Object.keys(fields).length === 0) {
+    return account;
+  }
+  return profileRepository.saveAccount(fields);
+}
+
+const styles = createStyles(() => ({
+  container: { flex: 1 },
+  screenWrapper: { flex: 1, overflow: 'hidden' },
+}));
 
 export default App;

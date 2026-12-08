@@ -1,0 +1,4 @@
+<resources>
+    <!-- Matches colors.background in src/core/theme/colors.js -->
+    <color name="app_background">#FFF8F1</color>
+</resources>

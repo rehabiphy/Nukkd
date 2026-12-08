@@ -1,0 +1,520 @@
+import { MODULES } from '../src/core/modules';
+import { required, minLength, numeric, validate } from '../src/core/utils/validation';
+import { formatPrice } from '../src/core/utils/format';
+import * as catalog from '../src/data/catalog';
+import {
+  SEARCH_MODULES,
+  activitiesRepository,
+  communityRepository,
+  connectionsRepository,
+  inboxRepository,
+  listingsRepository,
+  moderationRepository,
+  notificationsRepository,
+  profileRepository,
+  savedRepository,
+  searchRepository,
+  shopsRepository,
+} from '../src/data/repositories';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { describeError, setUnauthorizedHandler } from '../src/api/apiClient';
+import { createSeedState } from '../src/data/mock';
+import { getState, resetStore, setState } from '../src/data/store';
+import { LISTING_RULES } from '../src/features/buysell/ListingFormScreen';
+import { mockApi, offlineApi, serverError, stallApi } from '../test-utils/mockApi';
+
+// Each test starts signed in as the sample user, with a cache as the server
+// would have filled it, and no server answering until a test routes one.
+beforeEach(() => {
+  resetStore(createSeedState());
+  stallApi();
+});
+
+describe('approved modules', () => {
+  test('exactly Market, Shops, Feed, Activities & events and Meet', () => {
+    expect(MODULES.map((m) => m.title)).toEqual(['Market', 'Shops', 'Feed', 'Activities & events', 'Meet']);
+    // Search filters follow the tab order (Feed, Activities & events, Shops, Market), not module order.
+    expect(SEARCH_MODULES.map((m) => m.id).sort()).toEqual(['all', ...MODULES.map((m) => m.id)].sort());
+  });
+
+  test('Services does not appear in modules, catalogues or sample data', () => {
+    const haystack = JSON.stringify({
+      modules: MODULES.map(({ icon, ...rest }) => rest),
+      catalog,
+      data: getState(),
+    });
+    expect(haystack).not.toMatch(/\bservices?\b/i);
+  });
+});
+
+describe('API errors', () => {
+  test('the server message is what the user sees', async () => {
+    mockApi({ 'POST /activities/:id/rsvp': () => { throw serverError(400, 'This activity is full.'); } });
+    await expect(activitiesRepository.rsvp('a_1')).rejects.toMatchObject({ message: 'This activity is full.', status: 400 });
+  });
+
+  test('form errors come back per field', async () => {
+    mockApi({
+      'POST /listings': () => {
+        throw serverError(400, 'Check the highlighted fields', { price: 'Enter a price of at least ₹1' });
+      },
+    });
+    const error = await listingsRepository.create({ ...LISTING_INPUT, price: '0' }).catch((e) => e);
+    expect(error.message).toBe('Check the highlighted fields');
+    expect(error.fieldErrors).toEqual({ price: 'Enter a price of at least ₹1' });
+  });
+
+  test('no connection gives a plain-language message', async () => {
+    offlineApi();
+    const error = await listingsRepository.load().catch((e) => e);
+    expect(error.isNetworkError).toBe(true);
+    expect(error.message).toMatch(/internet connection/i);
+  });
+
+  test('statuses without a server message still read well', () => {
+    expect(describeError({ response: { status: 404, data: {} } })).toBe('This is no longer available.');
+    expect(describeError({ response: { status: 500, data: {} } })).toMatch(/our side/);
+    expect(describeError({ response: { status: 413, data: {} } })).toMatch(/too large/);
+  });
+
+  test('an expired session signs the user out', async () => {
+    const onUnauthorized = jest.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    AsyncStorage.getItem.mockResolvedValueOnce('expired-token');
+    mockApi({ 'GET /listings': () => { throw serverError(401, 'Not authorized, token failed'); } });
+    await expect(listingsRepository.load()).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    setUnauthorizedHandler(null);
+  });
+});
+
+const LISTING_INPUT = {
+  title: '  Wooden bookshelf ',
+  description: 'Five shelves, sturdy and recently polished.',
+  price: '3200',
+  category: 'furniture',
+  subcategory: 'Storage',
+  condition: 'good',
+  images: [],
+  localityId: 'loc_andheri_w',
+  negotiable: true,
+};
+
+describe('Buy/Sell', () => {
+  test('a created listing is sent to the server and shows in browse and My listings', async () => {
+    const calls = mockApi({
+      'POST /listings': ({ body }) => ({ ...body, id: 'l_new', sellerId: getState().currentUserId, status: 'active', createdAt: Date.now() }),
+    });
+    const listing = await listingsRepository.create(LISTING_INPUT);
+    expect(calls[0].body).toMatchObject({ title: 'Wooden bookshelf', price: 3200, negotiable: true });
+    const state = getState();
+    expect(listing.id).toBe('l_new');
+    expect(listingsRepository.query(state)[0].id).toBe('l_new');
+    expect(listingsRepository.mine(state).map((l) => l.id)).toContain('l_new');
+  });
+
+  test('filters by category, condition, price and query', () => {
+    const state = getState();
+    expect(listingsRepository.query(state, { category: 'electronics' }).every((l) => l.category === 'electronics')).toBe(true);
+    expect(listingsRepository.query(state, { conditions: ['new'] }).every((l) => l.condition === 'new')).toBe(true);
+    expect(listingsRepository.query(state, { minPrice: '1000', maxPrice: '5000' }).every((l) => l.price >= 1000 && l.price <= 5000)).toBe(true);
+    expect(listingsRepository.query(state, { query: 'bicycle' }).map((l) => l.id)).toEqual(['l_4']);
+    const prices = listingsRepository.query(state, { sort: 'price_low' }).map((l) => l.price);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  });
+
+  test('loading sends the filters the server understands', async () => {
+    const calls = mockApi({ 'GET /listings': { items: [], total: 0, page: 1, hasMore: false } });
+    await listingsRepository.load({ category: 'electronics', conditions: ['new', 'good'], query: '', negotiableOnly: true });
+    expect(calls[0].params).toEqual({ category: 'electronics', conditions: 'new,good', negotiable: true, limit: 50 });
+  });
+
+  test('sold listings are hidden from browse but kept in My listings', async () => {
+    const l12 = listingsRepository.getById(getState(), 'l_12');
+    mockApi({ 'PATCH /listings/l_12/status': ({ body }) => ({ ...l12, status: body.status }) });
+    await listingsRepository.setStatus('l_12', 'sold');
+    const state = getState();
+    expect(listingsRepository.query(state).some((l) => l.id === 'l_12')).toBe(false);
+    expect(listingsRepository.mine(state).some((l) => l.id === 'l_12')).toBe(true);
+  });
+
+  test('listing form rules reject missing and invalid fields', () => {
+    const empty = validate(LISTING_RULES, { title: '', description: '', price: '', category: null, condition: null, localityId: null });
+    expect(Object.keys(empty.errors).sort()).toEqual(['category', 'condition', 'description', 'localityId', 'price', 'title']);
+    expect(validate(LISTING_RULES, { ...LISTING_INPUT, price: 'abc' }).errors.price).toBeDefined();
+    expect(validate(LISTING_RULES, LISTING_INPUT).isValid).toBe(true);
+  });
+});
+
+describe('Saved items', () => {
+  test('save and unsave show at once and are sent to the server', async () => {
+    const calls = mockApi({ 'POST /saved': { saved: true }, 'DELETE /saved/:kind/:id': { saved: false } });
+    expect(savedRepository.isSaved(getState(), 'listing', 'l_1')).toBe(false);
+    const saving = savedRepository.toggle('listing', 'l_1');
+    expect(savedRepository.isSaved(getState(), 'listing', 'l_1')).toBe(true);
+    await expect(saving).resolves.toBe(true);
+    expect(savedRepository.list(getState(), 'listing').map((l) => l.id)).toContain('l_1');
+    await expect(savedRepository.toggle('listing', 'l_1')).resolves.toBe(false);
+    expect(savedRepository.isSaved(getState(), 'listing', 'l_1')).toBe(false);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /saved', 'DELETE /saved/listing/l_1']);
+  });
+
+  test('a refused save is undone', async () => {
+    mockApi({ 'POST /saved': () => { throw serverError(404, 'Listing not found'); } });
+    await expect(savedRepository.toggle('listing', 'l_1')).rejects.toThrow('Listing not found');
+    expect(savedRepository.isSaved(getState(), 'listing', 'l_1')).toBe(false);
+  });
+
+  test('covers products, shops, posts, activities and profiles', () => {
+    const state = getState();
+    ['listing', 'shop', 'post', 'activity', 'profile'].forEach((kind) => {
+      expect(savedRepository.count(state, kind)).toBe(1);
+    });
+  });
+});
+
+describe('Shops', () => {
+  test('rating comes from the server, with loaded reviews as the fallback', () => {
+    expect(shopsRepository.rating(getState(), 's_3')).toEqual({ average: 0, count: 0 });
+    setState((s) => ({ ...s, shops: s.shops.map((shop) => (shop.id === 's_3' ? { ...shop, rating: { average: 4.5, count: 2 } } : shop)) }));
+    expect(shopsRepository.rating(getState(), 's_3')).toEqual({ average: 4.5, count: 2 });
+  });
+
+  test('open-now uses the server answer, else opening days and hours', () => {
+    const shop = shopsRepository.getById(getState(), 's_2'); // Mon-Sat 9:00-20:30
+    expect(shopsRepository.isOpenNow(shop, new Date(2026, 0, 5, 10, 0))).toBe(true); // Monday
+    expect(shopsRepository.isOpenNow(shop, new Date(2026, 0, 5, 21, 0))).toBe(false);
+    expect(shopsRepository.isOpenNow(shop, new Date(2026, 0, 4, 10, 0))).toBe(false); // Sunday
+    expect(shopsRepository.isOpenNow({ ...shop, openNow: true }, new Date(2026, 0, 4, 10, 0))).toBe(true);
+  });
+
+  test('registering a shop makes it mine', async () => {
+    expect(shopsRepository.mine(getState())).toBeNull();
+    const calls = mockApi({
+      'POST /shops': ({ body }) => ({ ...body, id: 's_new', ownerId: getState().currentUserId, verification: 'pending' }),
+    });
+    await shopsRepository.register({
+      name: 'Corner Bakery ',
+      category: 'other',
+      description: 'Fresh bread and tea cakes baked every morning.',
+      address: '4 Market Road, Andheri West',
+      localityId: 'loc_andheri_w',
+      hoursText: 'Every day 8 AM – 8 PM',
+      inAppMessages: true,
+    });
+    expect(calls[0].body.name).toBe('Corner Bakery');
+    const mine = shopsRepository.mine(getState());
+    expect(mine.name).toBe('Corner Bakery');
+    expect(mine.verification).toBe('pending');
+  });
+});
+
+describe('Community', () => {
+  test('a like shows at once and takes the server count', async () => {
+    mockApi({ 'POST /posts/p_1/like': { liked: true, likeCount: 10 } });
+    const before = communityRepository.getPost(getState(), 'p_1').likeCount;
+    const liking = communityRepository.toggleLike('p_1');
+    expect(communityRepository.isLiked(getState(), 'p_1')).toBe(true);
+    expect(communityRepository.getPost(getState(), 'p_1').likeCount).toBe(before + 1);
+    await liking;
+    expect(communityRepository.getPost(getState(), 'p_1').likeCount).toBe(10);
+  });
+
+  test('a failed like is undone', async () => {
+    offlineApi();
+    const before = communityRepository.getPost(getState(), 'p_1');
+    await expect(communityRepository.toggleLike('p_1')).rejects.toMatchObject({ isNetworkError: true });
+    expect(communityRepository.getPost(getState(), 'p_1')).toMatchObject({ liked: before.liked, likeCount: before.likeCount });
+  });
+
+  test('comments and replies are threaded', async () => {
+    let n = 0;
+    mockApi({
+      'POST /posts/p_3/comments': ({ body }) => ({
+        id: `c_new_${++n}`,
+        postId: 'p_3',
+        authorId: getState().currentUserId,
+        parentId: body.parentId || null,
+        text: body.text,
+        createdAt: Date.now() + n,
+      }),
+    });
+    const before = communityRepository.commentCount(getState(), 'p_3');
+    const comment = await communityRepository.addComment('p_3', ' Thanks for the heads-up. ');
+    await communityRepository.addComment('p_3', 'Agreed.', comment.id);
+    expect(communityRepository.commentCount(getState(), 'p_3')).toBe(before + 2);
+    const thread = communityRepository.comments(getState(), 'p_3').find((c) => c.id === comment.id);
+    expect(thread.text).toBe('Thanks for the heads-up.');
+    expect(thread.replies.map((r) => r.text)).toEqual(['Agreed.']);
+  });
+
+  test('a vote stores the server results', async () => {
+    mockApi({
+      'POST /posts/p_4/vote': ({ body }) => ({
+        pollOptions: [
+          { id: 'o_1', label: 'Friday', votes: 7 },
+          { id: 'o_2', label: 'Saturday', votes: 5 },
+        ],
+        pollTotal: 12,
+        myVote: body.optionId,
+      }),
+    });
+    await communityRepository.vote('p_4', 'o_2');
+    const results = communityRepository.pollResults(getState(), communityRepository.getPost(getState(), 'p_4'));
+    expect(results.total).toBe(12);
+    expect(results.myVote).toBe('o_2');
+  });
+
+  test('joining a group follows the server', async () => {
+    const g1 = communityRepository.getGroup(getState(), 'g_1');
+    mockApi({ 'POST /groups/g_1/join': { ...g1, isMember: true, isAdmin: false, memberCount: 13 } });
+    expect(communityRepository.isMember(getState(), 'g_1')).toBe(false);
+    await communityRepository.joinGroup('g_1');
+    expect(communityRepository.isMember(getState(), 'g_1')).toBe(true);
+    expect(communityRepository.memberCount(getState(), 'g_1')).toBe(13);
+  });
+});
+
+describe('Activities', () => {
+  test('RSVP and cancel follow the server', async () => {
+    const a1 = activitiesRepository.getById(getState(), 'a_1');
+    const spots = activitiesRepository.spotsLeft(getState(), a1);
+    mockApi({
+      'POST /activities/a_1/rsvp': { ...a1, isGoing: true, goingCount: a1.goingCount + 1 },
+      'DELETE /activities/a_1/rsvp': { ...a1, isGoing: false },
+      'GET /activities/a_1/participants': { items: [], organiser: null },
+    });
+    await activitiesRepository.rsvp('a_1');
+    expect(activitiesRepository.isGoing(getState(), 'a_1')).toBe(true);
+    expect(activitiesRepository.spotsLeft(getState(), activitiesRepository.getById(getState(), 'a_1'))).toBe(spots - 1);
+    await activitiesRepository.cancelRsvp('a_1');
+    expect(activitiesRepository.isGoing(getState(), 'a_1')).toBe(false);
+    expect(activitiesRepository.spotsLeft(getState(), activitiesRepository.getById(getState(), 'a_1'))).toBe(spots);
+  });
+
+  test('a full activity refuses new RSVPs', async () => {
+    const activity = activitiesRepository.getById(getState(), 'a_7');
+    expect(activitiesRepository.isFull(getState(), activity)).toBe(true);
+    mockApi({ 'POST /activities/a_7/rsvp': () => { throw serverError(400, 'This activity is full.'); } });
+    await expect(activitiesRepository.rsvp('a_7')).rejects.toThrow(/full/i);
+    expect(activitiesRepository.isGoing(getState(), 'a_7')).toBe(false);
+  });
+
+  test('my activities separates hosting from attending', () => {
+    const mine = activitiesRepository.mine(getState());
+    expect(mine.hosting.map((a) => a.id)).toEqual(['a_9']);
+    expect(mine.attending.map((a) => a.id)).toEqual(['a_3']);
+  });
+});
+
+describe('Meet Locals', () => {
+  test('connection request moves through none, outgoing and cancelled', async () => {
+    mockApi({
+      'POST /connections/u_aarav': { userId: 'u_aarav', connectionStatus: 'outgoing' },
+      'DELETE /connections/u_aarav': { userId: 'u_aarav', connectionStatus: 'none' },
+    });
+    expect(connectionsRepository.statusWith(getState(), 'u_aarav')).toBe('none');
+    await expect(connectionsRepository.sendRequest('u_aarav')).resolves.toBe('outgoing');
+    expect(connectionsRepository.statusWith(getState(), 'u_aarav')).toBe('outgoing');
+    await connectionsRepository.cancelRequest('u_aarav');
+    expect(connectionsRepository.statusWith(getState(), 'u_aarav')).toBe('none');
+  });
+
+  test('accepting an incoming request connects both people', async () => {
+    mockApi({ 'POST /connections/u_rohan/accept': { userId: 'u_rohan', connectionStatus: 'connected' } });
+    expect(connectionsRepository.statusWith(getState(), 'u_rohan')).toBe('incoming');
+    await connectionsRepository.accept('u_rohan');
+    expect(connectionsRepository.statusWith(getState(), 'u_rohan')).toBe('connected');
+    expect(connectionsRepository.list(getState()).connected).toContain('u_rohan');
+  });
+
+  test('a refused request explains why and changes nothing', async () => {
+    mockApi({ 'POST /connections/u_farhan': () => { throw serverError(403, 'Farhan is not accepting requests right now'); } });
+    await expect(connectionsRepository.sendRequest('u_farhan')).rejects.toThrow('Farhan is not accepting requests right now');
+    expect(connectionsRepository.statusWith(getState(), 'u_farhan')).toBe('none');
+  });
+
+  test('hidden and blocked people never appear in discovery', async () => {
+    setState((s) => ({ ...s, discoverIds: s.users.map((u) => u.id) }));
+    mockApi({ 'POST /users/:id/hide': { message: 'Hidden' }, 'POST /users/:id/block': { message: 'Blocked' } });
+    await connectionsRepository.hideProfile('u_aarav');
+    await moderationRepository.blockUser('u_priya');
+    const ids = connectionsRepository.discover(getState()).map((u) => u.id);
+    expect(ids).not.toContain('u_aarav');
+    expect(ids).not.toContain('u_priya');
+    expect(ids).not.toContain(getState().currentUserId);
+    expect(ids.length).toBeGreaterThan(0);
+  });
+
+  test('blocking removes the connection and hides their content', async () => {
+    mockApi({ 'POST /users/u_priya/block': { message: 'Blocked' } });
+    await moderationRepository.blockUser('u_priya');
+    const state = getState();
+    expect(connectionsRepository.statusWith(state, 'u_priya')).toBe('none');
+    expect(listingsRepository.query(state).some((l) => l.sellerId === 'u_priya')).toBe(false);
+    expect(communityRepository.feed(state).some((p) => p.authorId === 'u_priya')).toBe(false);
+    expect(inboxRepository.conversations(state).some((c) => c.memberIds.includes('u_priya'))).toBe(false);
+  });
+
+  test('a failed block changes nothing', async () => {
+    offlineApi();
+    await expect(moderationRepository.blockUser('u_priya')).rejects.toBeTruthy();
+    expect(moderationRepository.isBlocked(getState(), 'u_priya')).toBe(false);
+  });
+
+  test('public profiles carry no precise location or private contact data', () => {
+    const forbidden = /lat|lng|longitude|coord|gps|phone|email|address/i;
+    getState().users.forEach((user) => {
+      expect(Object.keys(user).filter((key) => forbidden.test(key))).toEqual([]);
+      expect(typeof user.localityId).toBe('string');
+    });
+    getState().localities.forEach((locality) => expect(Object.keys(locality).sort()).toEqual(['city', 'id', 'imageUri', 'live', 'name']));
+  });
+});
+
+describe('Profile', () => {
+  test('profile changes show at once, are saved with account names, and are undone if refused', async () => {
+    const calls = mockApi({
+      'PUT /auth/profile': ({ body }) => ({ _id: getState().currentUserId, fullName: body.fullName, bio: body.bio, interests: ['movies'] }),
+    });
+    await profileRepository.update({ displayName: 'Asha K', bio: 'Hello' });
+    expect(calls[0].body).toEqual({ fullName: 'Asha K', bio: 'Hello' });
+    expect(profileRepository.me(getState())).toMatchObject({ displayName: 'Asha K', bio: 'Hello' });
+
+    mockApi({ 'PUT /auth/profile': () => { throw serverError(400, 'Choose who can find you'); } });
+    const before = profileRepository.me(getState()).visibility;
+    const saving = profileRepository.update({ visibility: 'nobody' });
+    expect(profileRepository.me(getState()).visibility).toBe('nobody');
+    await expect(saving).rejects.toThrow('Choose who can find you');
+    expect(profileRepository.me(getState()).visibility).toBe(before);
+  });
+
+  test('changing locality is undone when the server refuses it', async () => {
+    mockApi({ 'PUT /localities/mine': () => { throw serverError(400, 'Nukkd is not live in Powai yet'); } });
+    await expect(profileRepository.setSelectedLocality('loc_powai')).rejects.toThrow('Nukkd is not live in Powai yet');
+    expect(getState().selectedLocalityId).toBe('loc_andheri_w');
+  });
+
+  test('a guest can browse another locality without saving it', async () => {
+    setState((s) => ({ ...s, currentUserId: null }));
+    const calls = mockApi({});
+    await profileRepository.setSelectedLocality('loc_versova');
+    expect(getState().selectedLocalityId).toBe('loc_versova');
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('Inbox', () => {
+  test('a sent message is appended and moves the chat to the top', async () => {
+    const calls = mockApi({
+      'POST /conversations/cv_2/messages': ({ body }) => ({
+        id: 'm_new',
+        conversationId: 'cv_2',
+        senderId: getState().currentUserId,
+        text: body.text,
+        createdAt: Date.now(),
+        readAt: null,
+      }),
+    });
+    const before = inboxRepository.messages(getState(), 'cv_2').length;
+    await inboxRepository.sendMessage('cv_2', '  See you on Friday  ');
+    expect(calls[0].body).toEqual({ text: 'See you on Friday' });
+    const messages = inboxRepository.messages(getState(), 'cv_2');
+    expect(messages).toHaveLength(before + 1);
+    expect(messages[messages.length - 1].text).toBe('See you on Friday');
+    expect(inboxRepository.conversations(getState())[0].id).toBe('cv_2');
+    await expect(inboxRepository.sendMessage('cv_2', '   ')).resolves.toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  test('opening a conversation clears its unread count', async () => {
+    const calls = mockApi({ 'POST /conversations/cv_3/read': { message: 'ok' } });
+    expect(inboxRepository.unreadTotal(getState())).toBe(3);
+    await inboxRepository.markRead('cv_3');
+    expect(inboxRepository.unreadCount(getState(), 'cv_3')).toBe(0);
+    expect(inboxRepository.unreadTotal(getState())).toBe(1);
+    expect(calls).toHaveLength(1);
+  });
+
+  test('starting a conversation opens the one the server returns', async () => {
+    mockApi({ 'POST /conversations': ({ body }) => ({ id: 'cv_9', memberIds: [getState().currentUserId, body.userId], otherUserId: body.userId, createdAt: Date.now() }) });
+    await expect(inboxRepository.startConversation('u_tanvi')).resolves.toBe('cv_9');
+    expect(inboxRepository.getConversation(getState(), 'cv_9').otherUserId).toBe('u_tanvi');
+  });
+});
+
+describe('Notifications', () => {
+  test('mark one and mark all as read', async () => {
+    mockApi({ 'POST /notifications/:id/read': { message: 'ok' }, 'POST /notifications/read-all': { message: 'ok' } });
+    expect(notificationsRepository.unreadCount(getState())).toBe(4);
+    await notificationsRepository.markRead('n_1');
+    expect(notificationsRepository.unreadCount(getState())).toBe(3);
+    await notificationsRepository.markAllRead();
+    expect(notificationsRepository.unreadCount(getState())).toBe(0);
+  });
+
+  test('a preference flips at once and flips back if refused', async () => {
+    offlineApi();
+    const before = notificationsRepository.prefs(getState()).community;
+    await expect(notificationsRepository.setPref('community', !before)).rejects.toBeTruthy();
+    expect(notificationsRepository.prefs(getState()).community).toBe(before);
+  });
+
+  test('covers every notification type', () => {
+    const types = new Set(notificationsRepository.list(getState()).map((n) => n.type));
+    ['message', 'comment', 'listing', 'shop', 'activity', 'community', 'connection'].forEach((type) => expect(types.has(type)).toBe(true));
+  });
+});
+
+describe('Global search', () => {
+  test('before the server answers, matches already loaded are grouped by module', () => {
+    const results = searchRepository.search(getState(), { query: 'yoga' });
+    expect(results.buysell.map((l) => l.id)).toEqual(['l_10']);
+    expect(results.activities.map((a) => a.id)).toEqual(['a_3']);
+    expect(results.community.map((p) => p.id)).toEqual(['p_11']);
+  });
+
+  test('once the server answers, its results are shown', async () => {
+    const l4 = listingsRepository.getById(getState(), 'l_4');
+    const calls = mockApi({
+      'GET /search': { buysell: [l4], shops: [], community: [], activities: [], meetlocals: [{ id: 'u_new', displayName: 'Nikhil', interests: [] }] },
+    });
+    await searchRepository.load({ query: ' Cycle ', module: 'all' });
+    expect(calls[0].params).toEqual({ q: 'Cycle', module: 'all' });
+    const results = searchRepository.search(getState(), { query: 'cycle', module: 'all' });
+    expect(results.buysell.map((l) => l.id)).toEqual(['l_4']);
+    expect(results.meetlocals.map((u) => u.displayName)).toEqual(['Nikhil']);
+    expect(results.total).toBe(2);
+    expect(searchRepository.search(getState(), { query: '  ' }).total).toBe(0);
+  });
+
+  test('recent searches are de-duplicated and can be cleared', async () => {
+    mockApi({ 'DELETE /search/recent': { message: 'Cleared' } });
+    searchRepository.addRecent('Yoga');
+    expect(searchRepository.recent(getState())).toEqual(['Yoga', 'bicycle', 'bookshop']);
+    await searchRepository.clearRecent();
+    expect(searchRepository.recent(getState())).toEqual([]);
+  });
+
+  test('a failed clear puts the list back', async () => {
+    offlineApi();
+    await expect(searchRepository.clearRecent()).rejects.toBeTruthy();
+    expect(searchRepository.recent(getState())).toEqual(['bicycle', 'yoga', 'bookshop']);
+  });
+});
+
+describe('helpers', () => {
+  test('validation reports the first failing rule per field', () => {
+    const rules = { name: [required('Required'), minLength(3, 'Too short')], age: [numeric({ min: 18, message: 'Adults only' })] };
+    expect(validate(rules, { name: '', age: '' }).errors).toEqual({ name: 'Required' });
+    expect(validate(rules, { name: 'Al', age: '12' }).errors).toEqual({ name: 'Too short', age: 'Adults only' });
+    expect(validate(rules, { name: 'Alex', age: '30' }).isValid).toBe(true);
+  });
+
+  test('prices use Indian digit grouping', () => {
+    expect(formatPrice(0)).toBe('Free');
+    expect(formatPrice(650)).toBe('₹650');
+    expect(formatPrice(52000)).toBe('₹52,000');
+    expect(formatPrice(1250000)).toBe('₹12,50,000');
+  });
+});
