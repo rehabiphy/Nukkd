@@ -255,9 +255,11 @@ async function saveOnboarding(account, entered) {
   if (entered.localityId && entered.localityId !== account.localityId) {
     fields.localityId = entered.localityId;
   }
-  if (entered.city && (entered.city !== account.city || (entered.state || '') !== (account.state || ''))) {
+  // The neighbourhood found from the phone's location sets the account's area.
+  if (entered.city && (entered.area || entered.city !== account.city || (entered.state || '') !== (account.state || ''))) {
     fields.city = entered.city;
     fields.state = entered.state || '';
+    fields.area = entered.area || '';
   }
   if (Object.keys(fields).length === 0) {
     return account;

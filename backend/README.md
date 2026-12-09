@@ -84,21 +84,28 @@ All paths start with `/api`. 🔒 = needs a token. Other endpoints work for gues
 | POST | `/auth/register`, `/auth/login`, `/auth/verify-otp`, `/auth/resend-otp` | Email sign-up and sign-in |
 | POST | `/auth/google-login`, `/auth/phone-login`, `/auth/phone-verify` | Google and phone sign-in |
 | GET 🔒 | `/auth/me` | Your account, profile, privacy and notification settings |
-| PUT 🔒 | `/auth/profile` | Update `fullName`, `profilePicUrl`, `interests`, `bio`, `publicDetails`, `localityId`, `visibility`, `connectionPreference`, `showLocality` (and the onboarding fields) |
+| PUT 🔒 | `/auth/profile` | Update `fullName`, `profilePicUrl`, `interests`, `bio`, `publicDetails`, `localityId`, `visibility`, `connectionPreference`, `showLocality` (and the onboarding fields). `city`, `state` and `area` set where you live: with an `area` (found from the phone) your neighbourhood becomes that area, created if new; without one it becomes the whole city. The answer includes `locality` |
 | GET | `/users/:id` | Public profile with `reputation`, `sharedInterests`, `connectionStatus`, `isBlocked`, `isHidden` |
 | GET / POST 🔒 | `/users/:id/reviews` | A neighbour's reviews / review them |
 | POST / DELETE 🔒 | `/users/:id/block` | Block / unblock |
 | POST / DELETE 🔒 | `/users/:id/hide` | Hide from / show in your Meet suggestions |
 | GET 🔒 | `/users/me/blocked`, `/users/me/hidden` | Settings > Privacy lists |
 | DELETE 🔒 | `/users/me` | Delete account and content. Body `{ "confirm": "DELETE" }` |
-| GET | `/localities` | Neighbourhoods (`live` first) |
+| GET | `/localities` | Neighbourhoods in your city (signed in), else the pilot list; `live` first |
+| GET 🔒 | `/localities/city?lat&lng` | `{ city: { city, state, country, area } }` for a rounded position, from Google Maps |
 | PUT 🔒 | `/localities/mine` | Set your locality `{ localityId }` |
+
+Localities are made as people use Nukkd: `loc_<city>_<area>` for a
+neighbourhood and `loc_<city>` for a whole city (`auto: true`). Venues on new
+activities create theirs the same way. Lists filtered by `localityId` show the
+whole city that locality is in. Accounts without a locality in their city are
+moved to the city's on `GET /auth/me`.
 
 ### Feed: `/posts`, `/groups`
 
 | Method | Path | |
 | --- | --- | --- |
-| GET | `/posts?types=question,poll&groupId&authorId&localityId&q` | Feed, newest first. Each post has `likeCount`, `liked`, `commentCount`, `pollOptions[].votes`, `pollTotal`, `myVote` |
+| GET | `/posts?types=question,poll&groupId&authorId&localityId&q` | Feed: posts from your neighbourhood in the last 7 days first, then the rest of your city, newest first. Posts are tagged with your neighbourhood. Each post has `likeCount`, `liked`, `commentCount`, `pollOptions[].votes`, `pollTotal`, `myVote` |
 | POST 🔒 | `/posts` | `{ type, text, imageUri?, groupId?, pollOptions?: string[] }` |
 | GET / PUT 🔒 / DELETE 🔒 | `/posts/:id` | Read / edit (author) / delete (author) |
 | POST / DELETE 🔒 | `/posts/:id/like` | Like / unlike |
@@ -129,11 +136,11 @@ All paths start with `/api`. 🔒 = needs a token. Other endpoints work for gues
 | --- | --- | --- |
 | GET | `/shops?q&category&openNow&verified&sort=rating\|name\|newest&ownerId` | Each shop has `rating { average, count }` and `openNow`. `q` also matches catalogue items |
 | GET 🔒 | `/shops/mine` | Your shop or `null` |
-| POST 🔒 | `/shops` | Register (one per person): `{ name, description, category, address, hoursText, openDays?, opensAt?, closesAt?, inAppMessages, coverUri? }` |
-| GET / PUT 🔒 | `/shops/:id` | Read / edit (owner) |
+| POST 🔒 | `/shops` | Register (one per person): `{ name, description, category, address, weeklyHours, inAppMessages, photos? }`. `weeklyHours` is a list of `{ day: 0–6 (Sunday = 0), opensAt, closesAt }` in minutes from midnight, up to 3 ranges a day; closing at or before opening runs past midnight, `1440` is midnight, missing days are closed (see `utils/hours.js`). Older apps may still send `hoursText`. `photos` (up to 10, URLs to keep or base64 to upload) replaces the gallery; the first is `coverUri` |
+| GET / PUT 🔒 | `/shops/:id` | Read / edit (owner). Editing a `rejected` shop sends it back to `pending` |
 | GET / POST 🔒 | `/shops/:id/products` | Catalogue / add `{ name, price, unit?, description?, imageUri? }` |
 | GET / PATCH 🔒 / DELETE 🔒 | `/shops/products/:productId` | Read / edit or toggle `inStock` / remove |
-| GET / POST 🔒 | `/shops/:id/reviews` | Reviews / review `{ rating, text }`; reviewing again replaces your review |
+| GET / POST 🔒 | `/shops/:id/reviews` | Reviews / review `{ rating, text, images? }` (up to 3 photos); reviewing again replaces your review |
 
 ### Market: `/listings`
 
@@ -176,3 +183,32 @@ All paths start with `/api`. 🔒 = needs a token. Other endpoints work for gues
 | GET / DELETE 🔒 | `/search/recent` | Recent searches |
 | POST 🔒 | `/reports` | `{ targetType, targetId, reason, details? }` |
 | POST 🔒 | `/uploads` | `{ image, folder }` → `{ url }` |
+
+### Admin panel: `/admin`
+
+Used by the admin panel (`admin/` in this repo, served at `/admin/`). Admins
+are separate accounts, not app users: create one, or reset its password, with
+
+```bash
+npm run create-admin -- admin@example.com "Your Name"
+```
+
+It asks for the password (at least 10 characters); on a server without a
+terminal, set `ADMIN_PASSWORD=...` for that one command. Admin tokens last 12
+hours and only work on these endpoints; app tokens never work here. After 5
+wrong passwords for one email from one address, sign-in is refused for 15
+minutes.
+
+🛡 = needs an admin token.
+
+| Method | Path | |
+| --- | --- | --- |
+| POST | `/admin/auth/login` | `{ email, password }` → `{ token, admin }` |
+| GET 🛡 | `/admin/auth/me` | The signed-in admin |
+| GET 🛡 | `/admin/stats` | `{ shops: { pending, verified, rejected, unverified, total } }` |
+| GET 🛡 | `/admin/shops?status=pending\|verified\|rejected\|unverified\|all&q` | With `owner { name, email, phone }`, `localityName`, `productCount`. Pending comes oldest first |
+| GET 🛡 | `/admin/shops/:id` | Also `products` and `reviewedBy` |
+| PATCH 🛡 | `/admin/shops/:id/verification` | `{ status: 'verified' \| 'rejected', note }`. A rejection needs a `note` (10–300 characters), which the owner sees on My shop. The owner gets a notification and push |
+
+Shop `verification` is `pending` (new or edited after a rejection), `verified`,
+`rejected` (with `verificationNote`) or `unverified` (older shops).

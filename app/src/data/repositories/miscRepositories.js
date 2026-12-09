@@ -194,7 +194,7 @@ export const SEARCH_MODULES = [
   { id: 'community', label: 'Feed' },
   { id: 'activities', label: 'Activities' },
   { id: 'shops', label: 'Shops' },
-  { id: 'buysell', label: 'Market' },
+  { id: 'buysell', label: 'Reuse' },
   { id: 'meetlocals', label: 'People' },
 ];
 

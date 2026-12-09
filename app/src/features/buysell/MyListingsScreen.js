@@ -48,7 +48,7 @@ export const MyListingsScreen = () => {
       header={
         <AppHeader
           title="My listings"
-          subtitle={`${all.length} on the market`}
+          subtitle={`${all.length} on Reuse`}
           right={<HeaderAction label="Sell" icon={Plus} accessibilityLabel="Sell an item" onPress={() => nav.navigate('ListingForm')} />}
         />
       }

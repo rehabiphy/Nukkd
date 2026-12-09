@@ -59,25 +59,44 @@ const parseCoordinate = (value, max) => {
   return value !== undefined && value !== '' && Number.isFinite(n) && Math.abs(n) <= max ? n : null;
 };
 
-// The city at the given coordinates, or null when Google knows none there.
+// The neighbourhood people name their area by: "Dadar West", not "Shivaji
+// Park" or "Dadar". Empty when Google has none.
+export const areaFromComponents = (components = []) =>
+  component(components, 'sublocality_level_2') ||
+  component(components, 'sublocality_level_1') ||
+  component(components, 'neighborhood') ||
+  component(components, 'sublocality');
+
+// The city, and the neighbourhood in it, from reverse-geocoding results
+// (most specific result first). null when none has a city.
+export const placeFromGeocode = (results = []) => {
+  let found = null;
+  for (const result of results) {
+    found = cityFromComponents(result.address_components);
+    if (found) {
+      break;
+    }
+  }
+  if (!found) {
+    return null;
+  }
+  // The first result in the same city that names a neighbourhood.
+  const sameCity = (result) => cityFromComponents(result.address_components)?.city === found.city;
+  const withArea = results.find((result) => sameCity(result) && areaFromComponents(result.address_components));
+  const area = withArea ? areaFromComponents(withArea.address_components) : '';
+  return { ...found, area: area === found.city ? '' : area };
+};
+
+// The city and neighbourhood at the given coordinates, or null when Google
+// knows no city there.
 export const cityAt = async (lat, lng, { env = process.env, fetchImpl = fetch } = {}) => {
   const latitude = parseCoordinate(lat, 90);
   const longitude = parseCoordinate(lng, 180);
   if (latitude === null || longitude === null) {
     throw badRequest('Send your location as lat and lng');
   }
-  const body = await callGoogle(
-    GEOCODE_URL,
-    { latlng: `${latitude},${longitude}`, result_type: 'locality|administrative_area_level_3|administrative_area_level_2' },
-    { env, fetchImpl },
-  );
-  for (const result of body.results || []) {
-    const found = cityFromComponents(result.address_components);
-    if (found) {
-      return found;
-    }
-  }
-  return null;
+  const body = await callGoogle(GEOCODE_URL, { latlng: `${latitude},${longitude}`, language: 'en' }, { env, fetchImpl });
+  return placeFromGeocode(body.results || []);
 };
 
 // Indian cities whose name starts with or contains `query`, best first.
@@ -98,4 +117,92 @@ export const searchCities = async (query, { env = process.env, fetchImpl = fetch
     const state = terms.length >= 3 ? terms[terms.length - 2] : '';
     return { placeId: p.place_id, city, state, description: p.description };
   });
+};
+
+// ---- Venues (games and events) ---------------------------------------------
+
+const DETAILS_URL = 'https://maps.googleapis.com/maps/api/place/details/json';
+
+// Where each city is, so venue search can prefer places in the user's city.
+// Looked up once per city per server run.
+const cityCenters = new Map();
+const cityCenter = async (city, options) => {
+  const key = String(city || '').trim().toLowerCase();
+  if (!key) {
+    return null;
+  }
+  if (!cityCenters.has(key)) {
+    const body = await callGoogle(GEOCODE_URL, { address: `${city}, India` }, options).catch(() => null);
+    const location = body?.results?.[0]?.geometry?.location;
+    cityCenters.set(key, location ? `${location.lat},${location.lng}` : null);
+  }
+  return cityCenters.get(key);
+};
+
+// A session token groups one search and its pick into one Google charge.
+const sessionToken = (value) => (typeof value === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(value) ? value : undefined);
+
+// Grounds, parks, halls... in India matching `query`, near `city` first.
+export const searchPlaces = async (query, { city, session } = {}, { env = process.env, fetchImpl = fetch } = {}) => {
+  const input = String(query || '').trim().slice(0, 100);
+  if (input.length < 2) {
+    return [];
+  }
+  const options = { env, fetchImpl };
+  const center = await cityCenter(city, options);
+  const params = { input, components: 'country:in', language: 'en' };
+  if (center) {
+    params.location = center;
+    params.radius = '30000';
+  }
+  const token = sessionToken(session);
+  if (token) {
+    params.sessiontoken = token;
+  }
+  const body = await callGoogle(AUTOCOMPLETE_URL, params, options);
+  return (body.predictions || []).map((p) => ({
+    placeId: p.place_id,
+    name: p.structured_formatting?.main_text || p.description,
+    address: p.structured_formatting?.secondary_text || '',
+  }));
+};
+
+// The neighbourhood names Google gives a place, most specific first
+// ("Shivaji Park", "Dadar West", "Dadar").
+const areaNames = (components) =>
+  ['sublocality_level_3', 'sublocality_level_2', 'sublocality_level_1', 'neighborhood', 'sublocality']
+    .map((type) => component(components, type))
+    .filter((name, index, all) => name && all.indexOf(name) === index);
+
+// A picked place: its name, address, position, area and city.
+export const placeDetails = async (placeId, { session } = {}, { env = process.env, fetchImpl = fetch } = {}) => {
+  const id = String(placeId || '').trim();
+  if (!/^[A-Za-z0-9_-]{10,300}$/.test(id)) {
+    throw badRequest('Choose a place from the list');
+  }
+  const params = { place_id: id, fields: 'place_id,name,formatted_address,geometry/location,address_component', language: 'en' };
+  const token = sessionToken(session);
+  if (token) {
+    params.sessiontoken = token;
+  }
+  const body = await callGoogle(DETAILS_URL, params, { env, fetchImpl });
+  const result = body.result;
+  if (!result) {
+    throw badRequest('That place could not be found. Choose another.');
+  }
+  const components = result.address_components || [];
+  const names = areaNames(components);
+  const found = cityFromComponents(components);
+  return {
+    placeId: result.place_id || id,
+    name: result.name || '',
+    address: result.formatted_address || '',
+    lat: result.geometry?.location?.lat ?? null,
+    lng: result.geometry?.location?.lng ?? null,
+    // The level people name their area by: "Dadar West", not "Shivaji Park" or "Dadar".
+    area: areaFromComponents(components) || names[0] || '',
+    areaNames: names,
+    city: found?.city || '',
+    state: found?.state || '',
+  };
 };

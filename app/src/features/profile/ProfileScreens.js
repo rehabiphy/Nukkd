@@ -62,6 +62,8 @@ import {
   shopsRepository,
 } from '../../data/repositories';
 import { useAppState } from '../../data/store';
+import { CityCard } from '../common/CityPicker';
+import { cityLabel } from '../../core/location';
 
 // ---- My profile (tab) ------------------------------------------------------
 
@@ -80,9 +82,18 @@ export const ProfileScreen = () => {
   const { account, logout } = useSession();
   const { preference, isDark } = useTheme();
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const { run } = useAction();
 
   const me = profileRepository.me(state);
   const meId = me?.id;
+
+  // The same city card as sign-up: a new city is saved to the profile at once.
+  const saveCity = (place) =>
+    // With a neighbourhood (found from location) the area changes too.
+    run(() => profileRepository.update({ city: place.city, state: place.state || '', area: place.area || '' }), {
+      success: place.area ? `Area set to ${place.area}, ${place.city}` : `City set to ${cityLabel(place)}`,
+      error: 'Could not save your city.',
+    });
 
   // Counts and badges for everything that is mine, refreshed on each visit.
   useRemote(
@@ -180,6 +191,11 @@ export const ProfileScreen = () => {
         </ButtonRow>
       </Card>
 
+      <View style={styles.group}>
+        <Text style={[type.overline, styles.groupLabel]}>YOUR LOCATION</Text>
+        <CityCard value={me.city ? { city: me.city, state: me.state || '' } : null} onChange={saveCity} />
+      </View>
+
       <MenuGroup title="YOUR STUFF" style={styles.group}>
         <MenuRow icon={Bookmark} label="Saved" onPress={() => nav.navigate('Saved')} />
         <MenuRow icon={MessagesSquare} label="Messages" onPress={() => nav.navigate('Inbox')} />
@@ -243,7 +259,6 @@ export const PROFILE_RULES = {
   displayName: [required('Enter the name people will see.'), minLength(2), maxLength(40)],
   bio: [maxLength(200, 'Keep your bio under 200 characters.')],
   interests: [minItems(1, 'Pick at least one interest so neighbours can find common ground.')],
-  localityId: [required('Choose your general locality.')],
 };
 
 export const EditProfileScreen = () => {
@@ -272,6 +287,7 @@ const EditProfileForm = ({ me }) => {
     publicDetails: me.publicDetails,
     interests: me.interests,
     localityId: me.localityId,
+    city: me.city ? { city: me.city, state: me.state || '' } : null,
     avatarUri: me.avatarUri,
   });
   const [avatarUpload, setAvatarUpload] = useState(null);
@@ -307,8 +323,14 @@ const EditProfileForm = ({ me }) => {
       bio: form.bio.trim(),
       publicDetails: form.publicDetails.trim(),
       interests: form.interests,
-      localityId: form.localityId,
     };
+    if (form.localityId) {
+      patch.localityId = form.localityId;
+    }
+    if (form.city) {
+      patch.city = form.city.city;
+      patch.state = form.city.state || '';
+    }
     // A new photo goes up as base64; the server stores it and returns its link.
     if (avatarUpload) {
       patch.avatarUri = avatarUpload;
@@ -384,10 +406,10 @@ const EditProfileForm = ({ me }) => {
         />
       </FormSection>
 
-      <FormSection title="Locality">
+      <FormSection title="Location">
+        <CityCard value={form.city} onChange={set('city')} />
         <SelectField
-          label="General locality"
-          required
+          label="Neighbourhood (optional)"
           options={state.localities.map((l) => ({ id: l.id, label: l.name }))}
           value={form.localityId}
           onChange={set('localityId')}
@@ -506,6 +528,7 @@ const styles = createStyles(() => ({
   statValue: { fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4, color: colors.text },
   statDivider: { width: 1, marginVertical: spacing.sm, backgroundColor: colors.border },
   group: { marginHorizontal: spacing.lg, marginTop: spacing.xl },
+  groupLabel: { marginBottom: spacing.sm, marginLeft: spacing.xs },
   list: { marginTop: spacing.md },
   avatarEdit: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.lg },
   avatarBadge: {

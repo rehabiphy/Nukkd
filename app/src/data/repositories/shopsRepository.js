@@ -1,5 +1,6 @@
 import { api } from '../../api/apiClient';
 import { matchesQuery } from '../../core/utils/format';
+import { fromDays, isOpenAt, weeklyHoursOf } from '../../core/utils/hours';
 import { saveEntities, upsert, withEntities, withSavedFlag } from '../cache';
 import { getState, setState } from '../store';
 
@@ -23,11 +24,8 @@ const isOpenNow = (shop, now = new Date()) => {
   if (typeof shop.openNow === 'boolean') {
     return shop.openNow;
   }
-  if (!shop.openDays?.length) {
-    return false;
-  }
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  return shop.openDays.includes(now.getDay()) && minutes >= shop.opensAt && minutes < shop.closesAt;
+  const ranges = weeklyHoursOf(shop);
+  return ranges.length > 0 && isOpenAt(ranges, now.getDay(), now.getHours() * 60 + now.getMinutes());
 };
 
 const toBody = (input) => ({
@@ -36,10 +34,13 @@ const toBody = (input) => ({
   category: input.category,
   address: input.address.trim(),
   localityId: input.localityId || undefined,
-  hoursText: (input.hoursText || '').trim(),
+  ...(input.days ? { weeklyHours: fromDays(input.days) } : {}),
   inAppMessages: !!input.inAppMessages,
-  ...(input.coverUri !== undefined ? { coverUri: input.coverUri } : {}),
+  ...(input.photos !== undefined ? { photos: input.photos } : {}),
 });
+
+export const MAX_SHOP_PHOTOS = 10;
+export const MAX_REVIEW_PHOTOS = 3;
 
 const patchProduct = (id, patch) =>
   setState((s) => ({ ...s, shopProducts: s.shopProducts.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
@@ -133,6 +134,17 @@ export const shopsRepository = {
     return shop;
   },
 
+  // The shop's gallery. Shops from before galleries only have a cover photo.
+  photos: (shop) => (shop?.photos?.length ? shop.photos : shop?.coverUri ? [shop.coverUri] : []),
+
+  // Replaces the gallery and saves at once (My shop > Photos). The first
+  // photo becomes the cover.
+  setPhotos: async (id, photos) => {
+    const shop = await api.put(`/shops/${id}`, { photos });
+    saveEntities('shops', [shop]);
+    return shop;
+  },
+
   update: async (id, input) => {
     const shop = await api.put(`/shops/${id}`, toBody(input));
     saveEntities('shops', [shop]);
@@ -175,8 +187,8 @@ export const shopsRepository = {
   },
 
   // Reviewing again replaces your earlier review.
-  addReview: async (shopId, { rating: stars, text }) => {
-    const review = await api.post(`/shops/${shopId}/reviews`, { rating: stars, text: text.trim() });
+  addReview: async (shopId, { rating: stars, text, images = [] }) => {
+    const review = await api.post(`/shops/${shopId}/reviews`, { rating: stars, text: text.trim(), images });
     setState((s) => ({
       ...s,
       reviews: upsert(

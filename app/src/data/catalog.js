@@ -1,5 +1,5 @@
 // Static reference data: categories, interests and option lists.
-// The app is organised as six tabs: Feed, Activities, Events, Shops, Market
+// The app is organised as six tabs: Feed, Activities, Events, Shops, Reuse
 // and Meet.
 import { PHOTOS } from './mock/photos';
 

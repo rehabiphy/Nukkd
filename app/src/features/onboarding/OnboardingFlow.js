@@ -7,14 +7,10 @@ import apiClient, { TOKEN_KEY, errorMessage } from '../../api/apiClient';
 import { AlertTriangle, ArrowRight, Bell, Check, ChevronLeft, Eye, EyeOff, LogIn, Mail, MapPin, MessageSquare, Send, Shield, ShieldCheck, User, UserPlus } from 'lucide-react-native';
 import { INTERESTS } from '../../data/catalog';
 import { PHOTOS } from '../../data/mock/photos';
-import { profileRepository } from '../../data/repositories';
-import { useAppState } from '../../data/store';
 import { iconFor } from '../../core/modules';
 import { NukkdLogo, useToast } from '../../core/components';
 import { colors, radius, spacing, type, createStyles } from '../../core/theme';
-import { LocalityList } from '../common/LocalityList';
 import { CityCard } from '../common/CityPicker';
-import { sameCity } from '../../core/location';
 
 // A sentence for a failed Google sign-in. Error 10 (DEVELOPER_ERROR) means
 // this build's SHA-1 is not registered as an Android OAuth client in Google
@@ -314,27 +310,15 @@ export const SplashWelcome = ({
   };
 
 
-  // Location step: find the city from the phone's location (or let the user
-  // pick one), then the neighbourhood in that city if Nukkd is live there.
-  const appState = useAppState();
-  const currentLocality = profileRepository.selectedLocality(appState);
-  const [localityId, setLocalityId] = useState(currentLocality.id);
-  const [waitlisted, setWaitlisted] = useState(null);
+  // Location step: find the city from the phone's location, or let the user
+  // pick one. The neighbourhood can be chosen later in Settings > Locality.
   const [city, setCity] = useState(() => (userData?.city ? { city: userData.city, state: userData.state || '' } : null));
-  // With a city chosen, only its neighbourhoods; otherwise all of them.
-  const cityLocalities = city ? appState.localities.filter((l) => sameCity(l.city, city.city)) : appState.localities;
 
   // Saved to the account when the app starts (App.js), once signed in.
   const finishLocality = () => {
-    const pickedLocality = cityLocalities.some((l) => l.id === localityId && l.live !== false) ? localityId : null;
-    if (pickedLocality) {
-      profileRepository.setSelectedLocality(pickedLocality).catch(() => {});
+    if (city) {
+      setUserData((prev) => ({ ...prev, city: city.city, state: city.state || '', area: city.area || '' }));
     }
-    setUserData((prev) => ({
-      ...prev,
-      ...(pickedLocality ? { localityId: pickedLocality } : {}),
-      ...(city ? { city: city.city, state: city.state || '' } : {}),
-    }));
     onNext('home');
   };
 
@@ -391,7 +375,7 @@ export const SplashWelcome = ({
               {[
                 'Local news and alerts from neighbours',
                 'Games, events and people to meet nearby',
-                'Shops around the corner and a neighbourhood market',
+                'Shops around the corner, and Reuse to buy and sell with neighbours',
               ].map((line) => (
                 <View key={line} style={styles.welcomePoint}>
                   <View style={styles.welcomePointDot}>
@@ -431,28 +415,15 @@ export const SplashWelcome = ({
 
             <CityCard value={city} onChange={setCity} autoDetect style={styles.cityCard} />
 
-            {cityLocalities.length > 0 ? (
-              <>
-                <Text style={styles.sectionLabel}>{city ? `Your neighbourhood in ${city.city}` : 'Your neighbourhood'}</Text>
-                <LocalityList
-                  localities={cityLocalities}
-                  selectedId={localityId}
-                  onSelect={(id) => {
-                    setLocalityId(id);
-                    setWaitlisted(null);
-                  }}
-                  onWaitlist={(locality) => setWaitlisted(locality.name)}
-                />
-              </>
-            ) : city ? (
+            {city ? (
               <Notice
                 icon={Bell}
-                text={`Nukkd isn't live in ${city.city} yet. We'll save your city and let you know as soon as it opens near you.`}
+                text={
+                  city.area
+                    ? `You'll see what's happening in ${city.area} first, then the rest of ${city.city}.`
+                    : `You'll see what's happening across ${city.city}. Use your location to see your neighbourhood first.`
+                }
               />
-            ) : null}
-
-            {waitlisted ? (
-              <Text style={styles.successText}>Thanks! We'll let you know when Nukkd opens in {waitlisted}.</Text>
             ) : null}
 
             <Notice
@@ -1481,7 +1452,6 @@ const styles = createStyles(() => ({
   headlineAfterLogo: { marginTop: spacing.xl },
   desc: { ...type.body, marginTop: spacing.sm, marginBottom: spacing.xl },
   cityCard: { marginBottom: spacing.xl },
-  sectionLabel: { ...type.overline, marginBottom: spacing.sm },
   descStrong: { fontWeight: '800', color: colors.text },
   legal: { ...type.caption, textAlign: 'center', marginTop: spacing.lg },
   helper: { ...type.caption, marginTop: spacing.xs },

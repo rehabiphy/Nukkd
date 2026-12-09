@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { errorHandler, notFound } from './middleware/errorMiddleware.js';
 import activityRoutes from './routes/activityRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import connectionRoutes from './routes/connectionRoutes.js';
 import conversationRoutes from './routes/conversationRoutes.js';
@@ -20,6 +21,10 @@ import userRoutes from './routes/userRoutes.js';
 // The Express app without a database connection or a port, so it can be
 // imported by server.js and by tests.
 const app = express();
+
+// nginx on the same machine forwards requests; trust it for the caller's
+// address (used to limit admin sign-in attempts).
+app.set('trust proxy', 'loopback');
 
 app.use(cors());
 // Photos arrive as base64 inside JSON (profile photo, listing photos), so the
@@ -46,6 +51,9 @@ app.use('/api/saved', savedRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/uploads', uploadRoutes);
+
+// Admin panel (verifying shops). Separate sign-in from the app.
+app.use('/api/admin', adminRoutes);
 
 app.get('/', (req, res) => {
   res.send('Nukkd API is running...');

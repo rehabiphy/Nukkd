@@ -27,7 +27,9 @@ const toBody = (input) => ({
   startAt: input.startAt,
   endAt: input.endAt,
   venue: input.venue.trim(),
-  localityId: input.localityId || undefined,
+  // A place picked from Google Maps; the server sets the locality from it.
+  place: input.place === undefined ? undefined : input.place,
+  localityId: input.place ? undefined : input.localityId || undefined,
   capacity: Number(input.capacity),
   registrationRequirements: (input.registrationRequirements || '').trim(),
   fee: Number(input.fee || 0),

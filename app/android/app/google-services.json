@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "872276704541",
+    "project_id": "nukkd-501116",
+    "storage_bucket": "nukkd-501116.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:872276704541:android:a9e3eac8ff70288f7db5f4",
+        "android_client_info": {
+          "package_name": "com.rehabiphy.nukkd"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "872276704541-q66qke82ejjcvsrkc14re6oo1lfki26v.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDM1VzulCWL2O3_MwrDdPVAeboWtWIDyyc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "872276704541-q66qke82ejjcvsrkc14re6oo1lfki26v.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

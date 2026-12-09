@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Linking, Text, TouchableOpacity, View } from 'react-native';
 import {
   Ban,
   CalendarCheck,
@@ -13,6 +13,7 @@ import {
   Gift,
   Megaphone,
   MessageCircle,
+  Navigation,
   Pencil,
   Plus,
   Ticket,
@@ -54,6 +55,7 @@ import { formatPrice, formatTime, formatWhen, pluralize } from '../../core/utils
 import { isGameCategory, labelFor } from '../../data/catalog';
 import { activitiesRepository, inboxRepository, profileRepository } from '../../data/repositories';
 import { useAppState } from '../../data/store';
+import { googleMapsUrl, placeArea } from '../../core/location';
 
 const MissingActivity = ({ remote }) => (
   <Screen header={<AppHeader title={remote?.status === 'loading' ? 'Loading' : 'Not found'} />}>
@@ -241,7 +243,7 @@ export const ActivityDetailsScreen = ({ route }) => {
           { label: 'When', value: formatWhen(activity.startAt), tone: 'primary' },
           { label: 'Until', value: formatTime(activity.endAt) },
           { label: 'Where', value: activity.venue },
-          { label: 'Area', value: profileRepository.localityName(state, activity.localityId) },
+          { label: 'Area', value: activity.place ? placeArea(activity.place) || activity.place.address : profileRepository.localityName(state, activity.localityId) },
           { label: game ? 'Players' : 'Going', value: `${count} of ${activity.capacity}` },
           { label: game ? 'Cost' : 'Entry', value: activity.fee > 0 ? `${formatPrice(activity.fee)} per person` : 'Free' },
           activity.registrationRequirements ? { label: 'Bring', value: activity.registrationRequirements } : null,
@@ -249,6 +251,15 @@ export const ActivityDetailsScreen = ({ route }) => {
       />
 
       <MapPreview label={activity.venue} style={styles.block} />
+      {activity.place ? (
+        <SecondaryButton
+          label="Open in Google Maps"
+          icon={Navigation}
+          variant="outline"
+          style={styles.block}
+          onPress={() => Linking.openURL(googleMapsUrl(activity.place)).catch(() => {})}
+        />
+      ) : null}
 
       {activity.fee > 0 ? (
         <DemoNotice

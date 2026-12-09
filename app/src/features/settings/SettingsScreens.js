@@ -454,7 +454,7 @@ export const DeleteAccountScreen = () => {
 const FAQS = [
   {
     q: 'What can I do on Nukkd?',
-    a: 'Nukkd has six tabs: Feed for neighbourhood updates and alerts, Activities for games to join, Events for things happening nearby, Shops for local stores, Market for buying and selling with neighbours, and Meet for finding people who share your interests.',
+    a: 'Nukkd has six tabs: Feed for neighbourhood updates and alerts, Activities for games to join, Events for things happening nearby, Shops for local stores, Reuse for buying and selling with neighbours, and Meet for finding people who share your interests.',
   },
   {
     q: 'Is my exact location shared?',

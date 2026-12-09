@@ -238,6 +238,7 @@ export const communityRepository = {
       description: input.description.trim(),
       interestId: input.interestId,
       localityId: getState().selectedLocalityId,
+      coverUri: input.coverUri || null,
     });
     setState((s) => setMembership({ ...s, groups: upsert(s.groups, [group]) }, group, true));
     return group;

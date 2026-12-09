@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { isAdminToken } from '../services/adminService.js';
 
 const userFromRequest = async (req) => {
   const header = req.headers.authorization || '';
@@ -8,6 +9,10 @@ const userFromRequest = async (req) => {
   }
   const token = header.split(' ')[1];
   const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret_key_12345');
+  // Admin panel tokens are signed with the same secret; they are not app sign-ins.
+  if (isAdminToken(decoded)) {
+    throw new Error('Admin token');
+  }
   return User.findById(decoded.id).select('-password -otp -otpExpires');
 };
 

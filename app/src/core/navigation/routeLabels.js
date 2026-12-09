@@ -6,7 +6,7 @@ export const ROUTE_LABELS = {
   Play: 'Activities',
   Events: 'Events',
   Shops: 'Shops',
-  Market: 'Market',
+  Market: 'Reuse',
 
   Inbox: 'Messages',
   Saved: 'Saved',
@@ -17,7 +17,7 @@ export const ROUTE_LABELS = {
   PublicProfile: 'Profile',
   Locality: 'Locality',
 
-  ListingResults: 'Market',
+  ListingResults: 'Reuse',
   ListingDetails: 'Listing',
   ListingForm: 'Sell',
   MyListings: 'My listings',

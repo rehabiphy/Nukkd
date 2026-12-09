@@ -1,23 +1,26 @@
 import mongoose from 'mongoose';
-import { SHOP_SORTS } from '../config/catalog.js';
+import { MAX_REVIEW_PHOTOS, MAX_SHOP_PHOTOS, SHOP_SORTS } from '../config/catalog.js';
 import Review from '../models/Review.js';
 import SavedItem from '../models/SavedItem.js';
 import Shop from '../models/Shop.js';
 import ShopProduct from '../models/ShopProduct.js';
-import { storeImage } from '../services/imageService.js';
+import { storeImage, storeImages } from '../services/imageService.js';
 import { notify } from '../services/notificationService.js';
 import { attachUsers, excludedUserIds } from '../services/userService.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 import { flag, pageOf, pagination, textMatch } from '../utils/query.js';
+import { homeLocalityId, localityFilter } from '../services/localityService.js';
+import { isOpenAt, normaliseWeeklyHours, weeklyHoursOf } from '../utils/hours.js';
 import { localParts } from '../utils/time.js';
 
-// "Open now", using structured hours in the neighbourhood's time zone.
+// "Open now", using the weekly hours in the neighbourhood's time zone.
 export const isOpenNow = (shop, now = new Date()) => {
-  if (!shop.openDays?.length) {
+  const ranges = weeklyHoursOf(shop);
+  if (!ranges.length) {
     return false;
   }
   const { day, minutes } = localParts(now);
-  return shop.openDays.includes(day) && minutes >= shop.opensAt && minutes < shop.closesAt;
+  return isOpenAt(ranges, day, minutes);
 };
 
 // { shopId: { average, count } } for the given shops, in one aggregation.
@@ -51,6 +54,18 @@ const ownShop = async (req, shopId) => {
   return shop;
 };
 
+// A list of photos from the request: hosted URLs to keep and base64 to upload.
+const photoList = (value, max, field) => {
+  if (!Array.isArray(value)) {
+    throw badRequest(`${field} must be a list`, { [field]: 'Send the photos as a list.' });
+  }
+  const photos = value.filter((p) => typeof p === 'string' && p);
+  if (photos.length > max) {
+    throw badRequest(`Add up to ${max} photos`, { [field]: `Add up to ${max} photos.` });
+  }
+  return photos;
+};
+
 const shopFields = async (body, user) => {
   const fields = {};
   ['name', 'description', 'category', 'address', 'localityId'].forEach((key) => {
@@ -58,13 +73,18 @@ const shopFields = async (body, user) => {
       fields[key] = typeof body[key] === 'string' ? body[key].trim() : body[key];
     }
   });
-  // The registration form sends one free-text line; richer clients may send a list.
+  // Older app versions send opening hours as one free-text line.
   if (body.hoursText !== undefined) {
     fields.hours = body.hoursText.trim() ? [{ label: 'Opening hours', value: body.hoursText.trim() }] : [];
   } else if (Array.isArray(body.hours)) {
     fields.hours = body.hours.map((h) => ({ label: String(h.label || ''), value: String(h.value || '') }));
   }
-  if (Array.isArray(body.openDays)) {
+  if (body.weeklyHours !== undefined) {
+    // Weekly hours replace the older free text and single range.
+    fields.weeklyHours = normaliseWeeklyHours(body.weeklyHours);
+    fields.hours = [];
+    fields.openDays = [];
+  } else if (Array.isArray(body.openDays)) {
     fields.openDays = body.openDays.map(Number).filter((d) => d >= 0 && d <= 6);
   }
   if (body.opensAt !== undefined) fields.opensAt = Number(body.opensAt);
@@ -75,8 +95,14 @@ const shopFields = async (body, user) => {
       showPhone: !!body.showPhone,
     };
   }
-  if (body.coverUri !== undefined) {
+  if (body.photos !== undefined) {
+    // The gallery replaces the cover: the first photo is the cover.
+    const photos = photoList(body.photos, MAX_SHOP_PHOTOS, 'photos');
+    fields.photos = await storeImages(photos, 'shops', `shop_${user._id}`);
+    fields.coverUri = fields.photos[0] || null;
+  } else if (body.coverUri !== undefined) {
     fields.coverUri = await storeImage(body.coverUri, 'shops', `shop_${user._id}`);
+    fields.photos = fields.coverUri ? [fields.coverUri] : [];
   }
   return fields;
 };
@@ -92,7 +118,8 @@ export const getShops = async (req, res) => {
     ...textMatch(q, ['name', 'description']),
   };
   if (category) filter.category = category;
-  if (localityId) filter.localityId = localityId;
+  // A locality's list covers its whole city.
+  if (localityId) filter.localityId = await localityFilter(localityId);
   if (ownerId) filter.ownerId = excluded.includes(String(ownerId)) ? null : ownerId;
   if (flag(req.query.verified)) filter.verification = 'verified';
 
@@ -152,7 +179,7 @@ export const createShop = async (req, res) => {
     throw conflict('You already have a shop. Edit it from My shop.');
   }
   const shop = await Shop.create({
-    localityId: req.user.localityId || 'loc_andheri_w',
+    localityId: homeLocalityId(req.user),
     ...(await shopFields(req.body, req.user)),
     ownerId: req.user._id,
     verification: 'pending',
@@ -161,12 +188,17 @@ export const createShop = async (req, res) => {
   res.status(201).json(item);
 };
 
-// @desc    Edit shop details
+// @desc    Edit shop details. A rejected shop goes back to "pending"; the
+//          admin's note stays until they review it again.
 // @route   PUT /api/shops/:id
 // @access  Private (owner)
 export const updateShop = async (req, res) => {
   const shop = await ownShop(req, req.params.id);
   shop.set(await shopFields(req.body, req.user));
+  // Fixing a rejected shop sends it back to the admins for another look.
+  if (shop.verification === 'rejected') {
+    shop.verification = 'pending';
+  }
   await shop.save();
   const [item] = await presentShops([shop]);
   res.json(item);
@@ -272,9 +304,14 @@ export const addShopReview = async (req, res) => {
   if (String(shop.ownerId) === String(req.user._id)) {
     throw badRequest('You cannot review your own shop');
   }
+  const update = { rating: Number(req.body.rating), text: req.body.text || '' };
+  // Sent photos replace the review's photos; leaving them out keeps them.
+  if (req.body.images !== undefined) {
+    update.images = await storeImages(photoList(req.body.images, MAX_REVIEW_PHOTOS, 'images'), 'reviews', `review_${req.user._id}`);
+  }
   const review = await Review.findOneAndUpdate(
     { targetType: 'shop', targetId: shop._id, authorId: req.user._id },
-    { rating: Number(req.body.rating), text: req.body.text || '' },
+    update,
     { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true },
   );
   await notify(

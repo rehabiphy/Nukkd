@@ -19,7 +19,7 @@ import { timeAgo } from '../utils/format';
 import { SecondaryButton } from './Buttons';
 import { useAction } from '../hooks';
 import { BottomSheet, OptionList } from './Dialogs';
-import { AppImage, Avatar } from './Media';
+import { AppImage, Avatar, PhotoGallery } from './Media';
 
 // ---- Brand -----------------------------------------------------------------
 // The only place the logo is drawn: the lowercase "nukkd" wordmark from the
@@ -363,6 +363,7 @@ export const ReviewItem = ({ review }) => {
           ))}
         </View>
         <Text style={type.body}>{review.text}</Text>
+        <PhotoGallery photos={review.images} size={72} label="Review photo" style={styles.reviewPhotos} />
       </View>
     </View>
   );
@@ -565,6 +566,7 @@ const styles = createStyles(() => ({
   review: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md },
   reviewHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   reviewStars: { flexDirection: 'row', gap: 2, marginVertical: 4 },
+  reviewPhotos: { paddingHorizontal: 0, marginTop: spacing.sm },
   loadMore: { marginHorizontal: spacing.lg, marginTop: spacing.lg },
   composer: {
     flexDirection: 'row',

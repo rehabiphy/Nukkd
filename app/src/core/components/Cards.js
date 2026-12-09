@@ -596,7 +596,7 @@ const styles = createStyles(() => ({
   shopTileImage: { height: 112, borderRadius: 0 },
   gameCard: { ...cardBase(), overflow: 'hidden' },
   gameImage: { height: 150, borderRadius: 0 },
-  imageScrim: { ...StyleSheet.absoluteFillObject, top: '45%', backgroundColor: 'rgba(0,0,0,0.32)' },
+  imageScrim: { ...StyleSheet.absoluteFill, top: '45%', backgroundColor: 'rgba(0,0,0,0.32)' },
   imageTitle: {
     position: 'absolute',
     left: spacing.lg,

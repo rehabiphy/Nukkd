@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { CircleAlert, Minus, Plus, X } from 'lucide-react-native';
@@ -145,32 +145,116 @@ export const SwitchRow = ({ label, description, value, onValueChange, disabled, 
   </View>
 );
 
-export const StepperField = ({ label, value, onChange, min = 0, max = 99, unit, helper, error }) => (
-  <FieldShell label={label} helper={helper} error={error}>
-    <View style={styles.stepper}>
-      <TouchableOpacity
-        style={styles.stepButton}
-        onPress={() => onChange(Math.max(min, value - 1))}
-        accessibilityRole="button"
-        accessibilityLabel={`Decrease ${label}`}
-      >
-        <Minus size={18} color={colors.primaryText} strokeWidth={2.6} />
-      </TouchableOpacity>
-      <Text style={styles.stepValue}>
-        {value}
-        {unit ? ` ${unit}` : ''}
-      </Text>
-      <TouchableOpacity
-        style={[styles.stepButton, styles.stepButtonPlus]}
-        onPress={() => onChange(Math.min(max, value + 1))}
-        accessibilityRole="button"
-        accessibilityLabel={`Increase ${label}`}
-      >
-        <Plus size={18} color={colors.onPrimary} strokeWidth={2.6} />
-      </TouchableOpacity>
-    </View>
-  </FieldShell>
-);
+// A number that can be typed, or nudged with - and +. Typed numbers count as
+// soon as they are in range; a number out of range is brought into it when the
+// field is left. `presets` adds quick picks such as 10, 20 and 50.
+export const StepperField = ({ label, value, onChange, min = 0, max = 99, unit, helper, error, presets }) => {
+  const [text, setText] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+  const clamp = (n) => Math.min(max, Math.max(min, n));
+
+  // Show changes made outside the box (the buttons, a quick pick, a reset).
+  useEffect(() => {
+    if (!focused) {
+      setText(String(value));
+    }
+  }, [value, focused]);
+
+  const step = (by) => {
+    const next = clamp((Number.isFinite(value) ? value : min) + by);
+    setText(String(next));
+    onChange(next);
+  };
+
+  const onType = (raw) => {
+    const digits = raw.replace(/[^0-9]/g, '');
+    if (digits && Number(digits) > max) {
+      setText(String(max));
+      onChange(max);
+      return;
+    }
+    setText(digits);
+    if (digits && Number(digits) >= min) {
+      onChange(Number(digits));
+    }
+  };
+
+  const leave = () => {
+    setFocused(false);
+    const next = text ? clamp(Number(text)) : clamp(value);
+    setText(String(next));
+    if (next !== value) {
+      onChange(next);
+    }
+  };
+
+  const quickPicks = (presets || []).filter((n) => n >= min && n <= max);
+
+  return (
+    <FieldShell label={label} helper={helper || `From ${min} to ${max}.`} error={error}>
+      <View style={styles.stepper}>
+        <TouchableOpacity
+          style={[styles.stepButton, value <= min && styles.stepButtonOff]}
+          onPress={() => step(-1)}
+          disabled={value <= min}
+          accessibilityRole="button"
+          accessibilityLabel={`Decrease ${label}`}
+        >
+          <Minus size={18} color={colors.primaryText} strokeWidth={2.6} />
+        </TouchableOpacity>
+        <View style={[styles.stepBox, focused && styles.inputBoxFocused, error && styles.inputBoxError]}>
+          <TextInput
+            style={styles.stepInput}
+            value={text}
+            onChangeText={onType}
+            onFocus={() => setFocused(true)}
+            onBlur={leave}
+            onSubmitEditing={leave}
+            keyboardType="number-pad"
+            returnKeyType="done"
+            maxLength={String(max).length}
+            selectTextOnFocus
+            selectionColor={colors.primaryBorder}
+            cursorColor={colors.primaryText}
+            accessibilityLabel={label}
+          />
+          {unit ? <Text style={styles.stepUnit}>{unit}</Text> : null}
+        </View>
+        <TouchableOpacity
+          style={[styles.stepButton, styles.stepButtonPlus, value >= max && styles.stepButtonOff]}
+          onPress={() => step(1)}
+          disabled={value >= max}
+          accessibilityRole="button"
+          accessibilityLabel={`Increase ${label}`}
+        >
+          <Plus size={18} color={colors.onPrimary} strokeWidth={2.6} />
+        </TouchableOpacity>
+      </View>
+      {quickPicks.length > 0 ? (
+        <View style={[styles.wrap, styles.stepPresets]}>
+          {quickPicks.map((n) => {
+            const selected = n === value;
+            return (
+              <TouchableOpacity
+                key={n}
+                style={[styles.choice, selected && styles.choiceSelected]}
+                onPress={() => {
+                  setText(String(n));
+                  onChange(n);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={unit ? `${n} ${unit}` : String(n)}
+              >
+                <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{n}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
+    </FieldShell>
+  );
+};
 
 // Picks photos from the device gallery as base64 data URIs, which the API
 // uploads to image hosting when the form is saved. Already-hosted photos stay
@@ -279,7 +363,23 @@ const styles = createStyles(() => ({
     justifyContent: 'center',
   },
   stepButtonPlus: { backgroundColor: colors.primary },
-  stepValue: { ...type.h2, minWidth: 72, textAlign: 'center' },
+  stepButtonOff: { opacity: 0.4 },
+  stepBox: {
+    flex: 1,
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+  },
+  stepInput: { ...type.h2, minWidth: 48, textAlign: 'center', paddingVertical: spacing.xs },
+  stepUnit: { ...type.body, color: colors.textSecondary },
+  stepPresets: { marginTop: spacing.md },
   imageRow: { gap: spacing.md, paddingTop: spacing.xs, paddingRight: spacing.sm },
   imageThumb: { width: 88, height: 88, borderRadius: radius.md },
   imageRemove: {

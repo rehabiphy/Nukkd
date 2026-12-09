@@ -8,6 +8,7 @@ import { ROUTES } from '../src/core/navigation/routes';
 import { createSeedState } from '../src/data/mock';
 import { getState, resetStore, setState } from '../src/data/store';
 import { mockApi, offlineApi, serverError, stallApi } from '../test-utils/mockApi';
+import { activitiesRepository } from '../src/data/repositories';
 
 jest.useFakeTimers();
 
@@ -150,7 +151,7 @@ describe('main flows through the navigator', () => {
       ['Activities', 'play', 'Play'],
       ['Events', 'events', 'Events'],
       ['Shops', 'shops', 'Shops'],
-      ['Market', 'market', 'Market'],
+      ['Reuse', 'market', 'Market'],
       ['Meet', 'meet', 'MeetLocals'],
       ['Feed', 'feed', 'Feed'],
     ]) {
@@ -163,16 +164,16 @@ describe('main flows through the navigator', () => {
 
   test('the tab bar shows on tab roots and hides on pushed screens', async () => {
     const tree = await mount(<RootNavigator />);
-    expect(labels(tree)).toContain('Market');
+    expect(labels(tree)).toContain('Reuse');
     await go('Notifications');
-    expect(labels(tree)).not.toContain('Market');
+    expect(labels(tree)).not.toContain('Reuse');
     act(() => navApi.goBack());
-    expect(labels(tree)).toContain('Market');
+    expect(labels(tree)).toContain('Reuse');
   });
 
   test('pushed screens show a breadcrumb back to where they came from', async () => {
     const tree = await mount(<RootNavigator />);
-    await pressByLabel(tree, 'Market');
+    await pressByLabel(tree, 'Reuse');
     await go('ListingDetails', { listingId: 'l_1' });
     await go('PublicProfile', { userId: 'u_aarav' });
     expect(textOf(tree)).toContain('Listing');
@@ -189,9 +190,9 @@ describe('main flows through the navigator', () => {
     expect(navApi.state.stacks.feed.map((e) => e.name)).toEqual(['Feed', 'Profile']);
   });
 
-  test('Sell on the Market opens the listing form', async () => {
+  test('Sell on Reuse opens the listing form', async () => {
     const tree = await mount(<RootNavigator />);
-    await pressByLabel(tree, 'Market');
+    await pressByLabel(tree, 'Reuse');
     await pressByLabel(tree, 'Sell an item');
     const stack = navApi.state.stacks.market;
     expect(stack[stack.length - 1].name).toBe('ListingForm');
@@ -200,7 +201,7 @@ describe('main flows through the navigator', () => {
   test('saving a listing from its details shows up in Saved with a toast', async () => {
     const calls = mockApi({ 'POST /saved': { saved: true } }, { unrouted: 'stall' });
     const tree = await mount(<RootNavigator />);
-    await pressByLabel(tree, 'Market');
+    await pressByLabel(tree, 'Reuse');
     await go('ListingDetails', { listingId: 'l_1' });
     await pressByLabel(tree, 'Save listing');
     expect(calls.some((c) => c.method === 'POST' && c.path === '/saved')).toBe(true);
@@ -339,5 +340,337 @@ describe('empty and error states', () => {
     const tree = await mount(<Screen route={{}} />);
     expect(textOf(tree)).toMatch(/internet connection/i);
     expect(labels(tree)).toContain('Try again');
+  });
+});
+
+describe('shop verification on My shop', () => {
+  const ownShop = (fields) => {
+    const me = getState().currentUserId;
+    setState((s) => ({ ...s, shops: s.shops.map((shop) => (shop.id === 's_5' ? { ...shop, ownerId: me, ...fields } : shop)) }));
+    const shop = getState().shops.find((x) => x.id === 's_5');
+    mockApi({ 'GET /shops/mine': shop }, { unrouted: 'stall' });
+  };
+
+  test('a rejected shop shows the admin reason and how to send it again', async () => {
+    ownShop({ verification: 'rejected', verificationNote: 'Add a photo of the shop front.' });
+    const Manage = ROUTES.ManageShop;
+    const tree = await mount(<Manage route={{}} />);
+    const text = textOf(tree);
+    expect(text).toMatch(/rejected/i);
+    expect(text).toContain('Add a photo of the shop front.');
+    expect(text).toMatch(/goes back for review/);
+  });
+
+  test('a pending shop says the team is checking it', async () => {
+    ownShop({ verification: 'pending', verificationNote: '' });
+    const Manage = ROUTES.ManageShop;
+    const tree = await mount(<Manage route={{}} />);
+    expect(textOf(tree)).toMatch(/Our team is checking your shop/);
+  });
+
+  test('a verified shop shows no notice', async () => {
+    ownShop({ verification: 'verified' });
+    const Manage = ROUTES.ManageShop;
+    const tree = await mount(<Manage route={{}} />);
+    expect(textOf(tree)).toMatch(/verified/i);
+    expect(textOf(tree)).not.toMatch(/Our team|not approved/);
+  });
+});
+
+describe('shop photos and reviews', () => {
+  const withShop = (fields) =>
+    setState((s) => ({ ...s, shops: s.shops.map((shop) => (shop.id === 's_5' ? { ...shop, ...fields } : shop)) }));
+
+  test('the shop page shows the gallery, and a photo opens full screen', async () => {
+    withShop({ photos: ['https://cdn/front.jpg', 'https://cdn/inside.jpg', 'https://cdn/shelf.jpg'] });
+    const Details = ROUTES.ShopDetails;
+    const tree = await mount(<Details route={{ shopId: 's_5' }} />);
+    const name = getState().shops.find((s) => s.id === 's_5').name;
+    expect(textOf(tree)).toContain('Photos (3)');
+    await pressByLabel(tree, `Open ${name.toLowerCase()} photo 2 of 3`);
+    expect(textOf(tree)).toMatch(/2 \/ 3/);
+    expect(labels(tree)).toContain('Close photos');
+  });
+
+  test('a shop with no photos shows no gallery to customers', async () => {
+    withShop({ photos: [], coverUri: null });
+    const Details = ROUTES.ShopDetails;
+    const tree = await mount(<Details route={{ shopId: 's_5' }} />);
+    expect(textOf(tree)).not.toMatch(/Photos \(/);
+  });
+
+  test('review photos show under the review', async () => {
+    const review = getState().reviews.find((r) => r.targetType === 'shop' && r.targetId === 's_5');
+    setState((s) => ({ ...s, reviews: s.reviews.map((r) => (r.id === review.id ? { ...r, images: ['https://cdn/r1.jpg'] } : r)) }));
+    const Reviews = ROUTES.ShopReviews;
+    const tree = await mount(<Reviews route={{ shopId: 's_5' }} />);
+    expect(labels(tree)).toContain('Open review photo 1 of 1');
+  });
+
+  test('the review form takes photos', async () => {
+    const Reviews = ROUTES.ShopReviews;
+    const tree = await mount(<Reviews route={{ shopId: 's_5' }} />);
+    await pressByLabel(tree, 'Write a review');
+    expect(textOf(tree)).toContain('Photos (optional)');
+    expect(labels(tree)).toContain('Add photo');
+  });
+
+  test('My shop has the photo gallery and the latest reviews', async () => {
+    const me = getState().currentUserId;
+    withShop({ ownerId: me, photos: ['https://cdn/front.jpg'] });
+    mockApi({ 'GET /shops/mine': getState().shops.find((x) => x.id === 's_5') }, { unrouted: 'stall' });
+    const Manage = ROUTES.ManageShop;
+    const tree = await mount(<Manage route={{}} />);
+    const text = textOf(tree);
+    expect(text).toContain('Photos (1)');
+    expect(text).toMatch(/Reviews \(\d+\)/);
+    expect(labels(tree)).toEqual(expect.arrayContaining(['Add photo', 'Remove photo 1']));
+  });
+});
+
+describe('shop opening hours', () => {
+  const ownShop = (fields) => {
+    const me = getState().currentUserId;
+    setState((s) => ({ ...s, shops: s.shops.map((shop) => (shop.id === 's_5' ? { ...shop, ownerId: me, ...fields } : shop)) }));
+  };
+
+  test('hours are set per day, with a second range and a picked time, and sent as weekly hours', async () => {
+    ownShop({ weeklyHours: [], openDays: [], hours: [{ label: 'Opening hours', value: 'Monday to saturday 4-8 pm' }] });
+    const calls = mockApi(
+      { 'GET /shops/mine': getState().shops.find((x) => x.id === 's_5'), 'PUT /shops/s_5': ({ body }) => ({ ...getState().shops.find((x) => x.id === 's_5'), ...body }) },
+      { unrouted: 'stall' },
+    );
+    const Form = ROUTES.ShopForm;
+    const tree = await mount(<Form route={{}} />);
+    // The old free-text hours are shown as a reminder.
+    expect(textOf(tree)).toContain('Monday to saturday 4-8 pm');
+
+    // Monday: change the closing time to 8:30 PM, then add a second range.
+    await pressByLabel(tree, 'Monday closes at 8 PM. Change.');
+    await pressByLabel(tree, '30 minutes');
+    await pressByLabel(tree, 'Set 8:30 PM');
+    await pressByLabel(tree, 'Add hours on Monday');
+
+    // Sunday opens with the hours of the day before it.
+    const sunday = tree.root.find((n) => n.props.accessibilityLabel === 'Open on Sunday' && typeof n.props.onValueChange === 'function');
+    await act(async () => sunday.props.onValueChange(true));
+
+    await pressByLabel(tree, 'Save changes');
+    const body = calls.find((c) => c.method === 'PUT').body;
+    expect(body.weeklyHours.filter((r) => r.day === 1)).toEqual([
+      { day: 1, opensAt: 600, closesAt: 1230 },
+      { day: 1, opensAt: 1290, closesAt: 1440 },
+    ]);
+    expect(body.weeklyHours.filter((r) => r.day === 0)).toEqual([{ day: 0, opensAt: 600, closesAt: 1200 }]);
+  });
+
+  test('a shop with every day closed is refused before saving', async () => {
+    ownShop({ weeklyHours: [{ day: 1, opensAt: 600, closesAt: 1200 }] });
+    mockApi({ 'GET /shops/mine': getState().shops.find((x) => x.id === 's_5') }, { unrouted: 'stall' });
+    const Form = ROUTES.ShopForm;
+    const tree = await mount(<Form route={{}} />);
+    const monday = tree.root.find((n) => n.props.accessibilityLabel === 'Open on Monday' && typeof n.props.onValueChange === 'function');
+    await act(async () => monday.props.onValueChange(false));
+    await pressByLabel(tree, 'Save changes');
+    expect(textOf(tree)).toContain('Open on at least one day.');
+  });
+
+  test('the shop page lists the hours by day', async () => {
+    ownShop({ weeklyHours: [1, 2, 3, 4, 5, 6].map((day) => ({ day, opensAt: 960, closesAt: 1230 })) });
+    const Details = ROUTES.ShopDetails;
+    const tree = await mount(<Details route={{ shopId: 's_5' }} />);
+    const text = textOf(tree);
+    expect(text).toContain('Mon – Sat');
+    expect(text).toContain('4 PM – 8:30 PM');
+    expect(text).toMatch(/Sun[\s\S]*Closed/);
+  });
+});
+
+describe('city on the profile', () => {
+  // The server answers a profile save with the whole account.
+  const profileApi = () => {
+    const meId = getState().currentUserId;
+    return mockApi(
+      { 'PUT /auth/profile': ({ body }) => ({ _id: meId, fullName: 'Me', ...body }) },
+      { unrouted: 'stall' },
+    );
+  };
+
+  test('the profile shows the city card, and a new city is saved at once', async () => {
+    const calls = profileApi();
+    const Profile = ROUTES.Profile;
+    const tree = await mount(<Profile route={{}} />);
+    expect(textOf(tree)).toContain('YOUR LOCATION');
+    await pressByLabel(tree, 'Choose city');
+    await pressByLabel(tree, 'Pune, Maharashtra');
+    expect(calls.find((c) => c.method === 'PUT' && c.path === '/auth/profile').body).toEqual({ city: 'Pune', state: 'Maharashtra', area: '' });
+    expect(textOf(tree)).toContain('Pune');
+  });
+
+  test('edit profile saves the city, and the neighbourhood is optional', async () => {
+    setState((s) => ({ ...s, users: s.users.map((u) => (u.id === s.currentUserId ? { ...u, localityId: null } : u)) }));
+    const calls = profileApi();
+    const Edit = ROUTES.EditProfile;
+    const tree = await mount(<Edit route={{}} />);
+    await pressByLabel(tree, 'Choose city');
+    await pressByLabel(tree, 'Jaipur, Rajasthan');
+    await pressByLabel(tree, 'Save profile');
+    const body = calls.find((c) => c.method === 'PUT' && c.path === '/auth/profile').body;
+    expect(body).toMatchObject({ city: 'Jaipur', state: 'Rajasthan' });
+    expect(body).not.toHaveProperty('localityId');
+  });
+});
+
+describe('venue from Google Maps', () => {
+  const SHIVAJI = {
+    placeId: 'ChIJshivaji',
+    name: 'Shivaji Park',
+    address: 'Shivaji Park, Dadar West, Mumbai',
+    lat: 19.026,
+    lng: 72.8378,
+    area: 'Dadar West',
+    areaNames: ['Shivaji Park', 'Dadar West', 'Dadar'],
+    city: 'Mumbai',
+    state: 'Maharashtra',
+  };
+
+  const searchFor = async (tree, text) => {
+    const input = tree.root.find((n) => n.props.placeholder === 'Search a ground, park or hall' && n.props.onChangeText);
+    await act(async () => input.props.onChangeText(text));
+    await settle();
+  };
+
+  test('a picked ground sets the venue and its locality comes from the map', async () => {
+    const calls = mockApi(
+      {
+        'GET /localities/places': { items: [{ placeId: 'ChIJshivaji', name: 'Shivaji Park', address: 'Dadar West, Mumbai' }] },
+        'GET /localities/places/:id': { place: SHIVAJI, localityId: null },
+      },
+      { unrouted: 'stall' },
+    );
+    const Form = ROUTES.ActivityForm;
+    const tree = await mount(<Form route={{ kind: 'game' }} />);
+    expect(labels(tree)).toContain('Andheri West');
+    await pressByLabel(tree, 'Ground or court: search Google Maps');
+    await searchFor(tree, 'shivaji park');
+    const search = calls.find((c) => c.path === '/localities/places');
+    expect(search.params).toMatchObject({ q: 'shivaji park' });
+    expect(search.params.session).toMatch(/^s/);
+    await pressByLabel(tree, 'Shivaji Park, Dadar West, Mumbai');
+
+    expect(calls.find((c) => c.path === '/localities/places/ChIJshivaji').params.session).toBe(search.params.session);
+    expect(labels(tree)).toContain('Ground or court: Shivaji Park. Tap to change.');
+    expect(textOf(tree)).toContain('Dadar West, Mumbai');
+    // The locality chips give way to the area from the map.
+    expect(labels(tree)).not.toContain('Andheri West');
+  });
+
+  test('a venue not on the map can be used as typed, with the locality chosen by hand', async () => {
+    mockApi({ 'GET /localities/places': { items: [] } }, { unrouted: 'stall' });
+    const Form = ROUTES.ActivityForm;
+    const tree = await mount(<Form route={{ kind: 'game' }} />);
+    await pressByLabel(tree, 'Ground or court: search Google Maps');
+    await searchFor(tree, 'Lane 4 turf');
+    expect(textOf(tree)).toContain('Nothing on the map called “Lane 4 turf”.');
+    await pressByLabel(tree, 'Use Lane 4 turf as typed');
+    expect(labels(tree)).toContain('Ground or court: Lane 4 turf. Tap to change.');
+    expect(labels(tree)).toContain('Andheri West');
+  });
+
+  test('the picked place is sent with the activity, and the server sets the locality', async () => {
+    const calls = mockApi({ 'POST /activities': ({ body }) => ({ id: 'a_new', ...body, organiserId: getState().currentUserId }) }, { unrouted: 'stall' });
+    const startAt = Date.now() + 86400000;
+    await act(async () => {
+      await activitiesRepository.create({
+        title: 'Sunday cricket',
+        description: 'Friendly tennis-ball match, all levels welcome.',
+        category: 'sports',
+        startAt,
+        endAt: startAt + 7200000,
+        venue: 'Shivaji Park',
+        place: SHIVAJI,
+        localityId: 'loc_andheri_w',
+        capacity: 10,
+        fee: 0,
+      });
+    });
+    const body = calls.find((c) => c.method === 'POST').body;
+    expect(body.place).toEqual(SHIVAJI);
+    expect(body).not.toHaveProperty('localityId');
+  });
+});
+
+describe('number field', () => {
+  const { StepperField } = require('../src/core/components');
+
+  const Harness = ({ onChange }) => {
+    const [value, setValue] = React.useState(10);
+    return (
+      <StepperField
+        label="How many can come"
+        value={value}
+        onChange={(n) => {
+          setValue(n);
+          onChange(n);
+        }}
+        min={2}
+        max={500}
+        unit="people"
+        presets={[10, 20, 50, 1000]}
+      />
+    );
+  };
+
+  const box = (tree) => tree.root.find((n) => n.props.accessibilityLabel === 'How many can come' && n.props.onChangeText);
+  const typeIn = async (tree, text) => act(async () => box(tree).props.onChangeText(text));
+  const leave = async (tree) => act(async () => box(tree).props.onBlur());
+
+  test('a number can be typed, and counts while it is in range', async () => {
+    const onChange = jest.fn();
+    const tree = await mount(<Harness onChange={onChange} />);
+    await act(async () => box(tree).props.onFocus());
+    await typeIn(tree, '');
+    await typeIn(tree, '5');
+    expect(onChange).toHaveBeenLastCalledWith(5);
+    await typeIn(tree, '50');
+    expect(onChange).toHaveBeenLastCalledWith(50);
+    await leave(tree);
+    expect(box(tree).props.value).toBe('50');
+  });
+
+  test('too big becomes the most allowed; too small becomes the least when the box is left', async () => {
+    const onChange = jest.fn();
+    const tree = await mount(<Harness onChange={onChange} />);
+    await act(async () => box(tree).props.onFocus());
+    await typeIn(tree, '900');
+    expect(onChange).toHaveBeenLastCalledWith(500);
+    expect(box(tree).props.value).toBe('500');
+    await typeIn(tree, '1');
+    expect(onChange).toHaveBeenLastCalledWith(500);
+    await leave(tree);
+    expect(onChange).toHaveBeenLastCalledWith(2);
+    expect(box(tree).props.value).toBe('2');
+  });
+
+  test('an emptied box goes back to the number it had', async () => {
+    const onChange = jest.fn();
+    const tree = await mount(<Harness onChange={onChange} />);
+    await act(async () => box(tree).props.onFocus());
+    await typeIn(tree, '');
+    await leave(tree);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box(tree).props.value).toBe('10');
+  });
+
+  test('quick picks and + / - still work, and out-of-range picks are left out', async () => {
+    const onChange = jest.fn();
+    const tree = await mount(<Harness onChange={onChange} />);
+    expect(labels(tree)).not.toContain('1000 people');
+    await pressByLabel(tree, '20 people');
+    expect(box(tree).props.value).toBe('20');
+    await pressByLabel(tree, 'Increase How many can come');
+    expect(box(tree).props.value).toBe('21');
+    await pressByLabel(tree, 'Decrease How many can come');
+    expect(onChange).toHaveBeenLastCalledWith(20);
   });
 });

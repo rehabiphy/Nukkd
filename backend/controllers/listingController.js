@@ -5,6 +5,7 @@ import { storeImages } from '../services/imageService.js';
 import { attachUsers, excludedUserIds } from '../services/userService.js';
 import { badRequest, forbidden, notFound } from '../utils/httpError.js';
 import { flag, list, paged, pagination, textMatch, toNumber } from '../utils/query.js';
+import { homeLocalityId, localityFilter } from '../services/localityService.js';
 
 const SORTS = {
   newest: { createdAt: -1 },
@@ -59,7 +60,8 @@ export const getListings = async (req, res) => {
     ...textMatch(q, ['title', 'description', 'subcategory']),
   };
   if (category) filter.category = category;
-  if (localityId) filter.localityId = localityId;
+  // A locality's list covers its whole city.
+  if (localityId) filter.localityId = await localityFilter(localityId);
   if (sellerId) filter.sellerId = excluded.includes(String(sellerId)) ? null : sellerId;
   const conditions = list(req.query.conditions);
   if (conditions.length) filter.condition = { $in: conditions };
@@ -117,7 +119,7 @@ export const createListing = async (req, res) => {
   const status = req.body.status === 'draft' ? 'draft' : 'active';
   const listing = await Listing.create({
     ...fields,
-    localityId: fields.localityId || req.user.localityId || 'loc_andheri_w',
+    localityId: fields.localityId || homeLocalityId(req.user),
     sellerId: req.user._id,
     status,
   });

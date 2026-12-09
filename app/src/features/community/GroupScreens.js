@@ -14,6 +14,7 @@ import {
   FormSection,
   GlobalSearchBar,
   GroupCard,
+  ImagePickerField,
   Loadable,
   NotFoundGate,
   PostCard,
@@ -270,7 +271,7 @@ export const GroupFormScreen = () => {
   const nav = useNav();
   const toast = useToast();
   const { run, pending } = useAction();
-  const [form, setForm] = useState({ name: '', description: '', interestId: null });
+  const [form, setForm] = useState({ name: '', description: '', interestId: null, images: [] });
   const [errors, setErrors] = useState({});
 
   const set = (field) => (value) => {
@@ -285,7 +286,7 @@ export const GroupFormScreen = () => {
       toast.show('Fix the highlighted fields to continue.', 'error');
       return;
     }
-    run(() => communityRepository.createGroup(form), {
+    run(() => communityRepository.createGroup({ ...form, coverUri: form.images[0] || null }), {
       success: 'Group created',
       onFieldErrors: (fieldErrors) => setErrors((e) => ({ ...e, ...fieldErrors })),
       onSuccess: (group) => nav.replace('GroupDetails', { groupId: group.id }),
@@ -311,6 +312,13 @@ export const GroupFormScreen = () => {
           maxLength={300}
         />
         <SelectField label="Interest" required options={INTERESTS} iconKind="interest" value={form.interestId} onChange={set('interestId')} error={errors.interestId} />
+        <ImagePickerField
+          label="Group photo"
+          images={form.images}
+          onChange={set('images')}
+          max={1}
+          helper="Shown as the group's picture in lists and at the top of its page."
+        />
       </FormSection>
     </Screen>
   );

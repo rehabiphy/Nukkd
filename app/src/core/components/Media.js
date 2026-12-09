@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { Image as ImageIcon, MapPin } from 'lucide-react-native';
+import { Image as ImageIcon, MapPin, X } from 'lucide-react-native';
 import { colorForKey, colors, radius, spacing, type, createStyles } from '../theme';
 import { initials } from '../utils/format';
 
@@ -69,6 +69,82 @@ export const AvatarStack = ({ users, max = 4, size = 26 }) => {
   );
 };
 
+// A row of photo thumbnails; tapping one opens them full screen.
+// `label` names the photos for screen readers, e.g. "Shop photo".
+export const PhotoGallery = ({ photos, size = 104, label = 'Photo', style }) => {
+  const [openAt, setOpenAt] = useState(null);
+  if (!photos?.length) {
+    return null;
+  }
+  return (
+    <>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.galleryRow, style]}>
+        {photos.map((uri, index) => (
+          <TouchableOpacity
+            key={`${index}-${String(uri).slice(-40)}`}
+            onPress={() => setOpenAt(index)}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={`Open ${label.toLowerCase()} ${index + 1} of ${photos.length}`}
+          >
+            <AppImage uri={uri} style={[styles.galleryThumb, { width: size, height: size }]} />
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+      <PhotoViewer photos={photos} index={openAt} onClose={() => setOpenAt(null)} label={label} />
+    </>
+  );
+};
+
+// Full-screen photos to swipe through, opened at `index` (null = closed).
+export const PhotoViewer = ({ photos, index, onClose, label = 'Photo' }) => {
+  const { width, height } = useWindowDimensions();
+  const [page, setPage] = useState(index || 0);
+  const scroller = useRef(null);
+  const visible = index !== null && index !== undefined;
+  useEffect(() => {
+    if (visible) {
+      setPage(index);
+    }
+  }, [visible, index]);
+  // Open on the photo that was tapped (contentOffset alone is iOS-only).
+  const showTapped = () => scroller.current?.scrollTo({ x: (index || 0) * width, animated: false });
+  return (
+    <Modal visible={visible} onRequestClose={onClose} animationType="fade" statusBarTranslucent>
+      <View style={styles.viewer}>
+        {visible ? (
+          <ScrollView
+            ref={scroller}
+            horizontal
+            pagingEnabled
+            onContentSizeChange={showTapped}
+            showsHorizontalScrollIndicator={false}
+            contentOffset={{ x: (index || 0) * width, y: 0 }}
+            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+          >
+            {photos.map((uri, i) => (
+              <Image
+                key={`${i}-${String(uri).slice(-40)}`}
+                source={toSource(uri)}
+                style={{ width, height }}
+                resizeMode="contain"
+                accessibilityLabel={`${label} ${i + 1} of ${photos.length}`}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+        <View style={styles.viewerBar} pointerEvents="box-none">
+          <Text style={styles.viewerCount}>
+            {page + 1} / {photos.length}
+          </Text>
+          <TouchableOpacity onPress={onClose} style={styles.viewerClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close photos">
+            <X size={22} color={colors.white} />
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 // Decorative street map for venue pickers and shop/event locations: green
 // land, a park, white roads and a pin with the place name. It is a preview,
 // not a real map; real maps need a native SDK and a key.
@@ -101,7 +177,7 @@ export const MapPreview = ({ label, height = 130, style }) => (
 
 const styles = createStyles(() => ({
   map: { borderRadius: radius.xl, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
-  mapPinWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  mapPinWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 6 },
   mapPin: {
     width: 34,
     height: 34,
@@ -118,6 +194,27 @@ const styles = createStyles(() => ({
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarText: { color: colors.onPrimary, fontWeight: '700' },
   stack: { flexDirection: 'row', alignItems: 'center' },
+  galleryRow: { gap: spacing.sm, paddingHorizontal: spacing.lg },
+  galleryThumb: { borderRadius: radius.md },
+  viewer: { flex: 1, backgroundColor: '#000000' },
+  viewerBar: {
+    position: 'absolute',
+    top: (StatusBar.currentHeight || 0) + spacing.md,
+    left: spacing.lg,
+    right: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  viewerCount: { color: colors.white, fontSize: 15, fontWeight: '700' },
+  viewerClose: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
   stackItem: { borderWidth: 2, borderColor: colors.surface },
   stackExtra: { marginLeft: 6, fontWeight: '600' },
 }));

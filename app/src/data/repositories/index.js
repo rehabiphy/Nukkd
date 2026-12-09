@@ -12,7 +12,7 @@ import { getState } from '../store';
 
 export { profileRepository } from './profileRepository';
 export { listingsRepository } from './listingsRepository';
-export { shopsRepository } from './shopsRepository';
+export { MAX_REVIEW_PHOTOS, MAX_SHOP_PHOTOS, shopsRepository } from './shopsRepository';
 export { communityRepository } from './communityRepository';
 export { activitiesRepository } from './activitiesRepository';
 export { connectionsRepository } from './connectionsRepository';

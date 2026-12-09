@@ -7,8 +7,12 @@ export const LISTING_STATUSES = ['active', 'reserved', 'sold', 'draft'];
 export const LISTING_SORTS = ['newest', 'price_low', 'price_high'];
 
 export const SHOP_CATEGORIES = ['grocery', 'fashion', 'electronics', 'home', 'sports', 'health', 'books', 'other'];
-export const SHOP_VERIFICATION = ['verified', 'pending', 'unverified'];
+// pending: waiting for an admin; verified: approved; rejected: the admin asked
+// for changes (see verificationNote); unverified: older shops never reviewed.
+export const SHOP_VERIFICATION = ['verified', 'pending', 'rejected', 'unverified'];
 export const SHOP_SORTS = ['rating', 'name', 'newest'];
+export const MAX_SHOP_PHOTOS = 10;
+export const MAX_REVIEW_PHOTOS = 3;
 
 export const POST_TYPES = ['discussion', 'announcement', 'question', 'recommendation', 'poll', 'image'];
 export const MODERATION_STATUSES = ['visible', 'under_review', 'removed'];

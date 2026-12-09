@@ -5,6 +5,7 @@ import { sendEmail } from '../utils/sendEmail.js';
 import { verifyGoogleIdToken } from '../services/googleAuthService.js';
 import { CONNECTION_PREFERENCES, DEFAULT_NOTIFICATION_PREFS, PROFILE_VISIBILITY } from '../config/catalog.js';
 import Locality from '../models/Locality.js';
+import { fitLocalityToCity, localityFor } from '../services/localityService.js';
 
 // Profile, privacy and settings fields the app's screens use, added to every
 // account response next to the original fields.
@@ -20,6 +21,10 @@ const profileFields = (user) => ({
   notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(user.notificationPrefs?.toObject?.() || user.notificationPrefs || {}) },
   joinedAt: user.createdAt ? new Date(user.createdAt).getTime() : null,
 });
+
+// The account's locality, so the app can name it even when it is a
+// neighbourhood the app has not seen yet.
+const localityCard = async (user) => (user.localityId ? (await Locality.findById(user.localityId))?.toJSON() || null : null);
 
 // Emails are stored lower-case and trimmed. Lookups ignore case, so accounts
 // saved before that still match.
@@ -382,6 +387,16 @@ export const updateProfile = async (req, res) => {
       // A city and its state are saved together; clearing the city clears both.
       user.city = String(req.body.city || '').trim();
       user.state = user.city ? String(req.body.state || '').trim() : '';
+      // The neighbourhood found from the phone's location becomes the user's
+      // locality. A city picked by hand keeps a locality already in that
+      // city, or uses the whole city.
+      const area = String(req.body.area || '').trim();
+      if (user.city && area) {
+        const locality = await localityFor({ area, city: user.city, state: user.state });
+        if (locality) user.localityId = locality._id;
+      } else {
+        await fitLocalityToCity(user);
+      }
     }
     if (req.body.visibility !== undefined) {
       if (!PROFILE_VISIBILITY.includes(req.body.visibility)) {
@@ -439,6 +454,7 @@ export const updateProfile = async (req, res) => {
       gender: updatedUser.gender || '',
       interests: updatedUser.interests || [],
       ...profileFields(updatedUser),
+      locality: await localityCard(updatedUser),
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -452,7 +468,12 @@ export const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select('-password');
     if (user) {
+      // Accounts put in a Mumbai locality while living elsewhere move to their city.
+      if (await fitLocalityToCity(user)) {
+        await User.updateOne({ _id: user._id }, { localityId: user.localityId });
+      }
       res.json({
+        locality: await localityCard(user),
         _id: user._id,
         fullName: user.fullName || '',
         email: user.email || '',

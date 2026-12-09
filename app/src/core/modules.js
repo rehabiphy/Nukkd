@@ -48,7 +48,7 @@ import { moduleColors } from './theme';
 export const MODULES = [
   {
     id: 'buysell',
-    title: 'Market',
+    title: 'Reuse',
     subtitle: 'Buy and sell with neighbours',
     route: 'Market',
     icon: ShoppingBag,

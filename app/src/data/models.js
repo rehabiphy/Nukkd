@@ -12,7 +12,7 @@ export const PostType = {
   IMAGE: 'image',
 };
 export const ModerationStatus = { VISIBLE: 'visible', UNDER_REVIEW: 'under_review', REMOVED: 'removed' };
-export const ShopVerification = { VERIFIED: 'verified', PENDING: 'pending', UNVERIFIED: 'unverified' };
+export const ShopVerification = { VERIFIED: 'verified', PENDING: 'pending', REJECTED: 'rejected', UNVERIFIED: 'unverified' };
 export const ActivityVisibility = { PUBLIC: 'public', CANCELLED: 'cancelled' };
 export const RsvpStatus = { GOING: 'going', CANCELLED: 'cancelled' };
 export const ConnectionStatus = { PENDING: 'pending', ACCEPTED: 'accepted', DECLINED: 'declined' };
@@ -76,17 +76,21 @@ export const ReportTargetType = {
  * @property {string} id
  * @property {string} ownerId      -> UserProfile.id
  * @property {string} name
- * @property {string|null} coverUri
+ * @property {string|null} coverUri  The first of `photos`
+ * @property {string[]} [photos]     Up to 10 photos from the owner
  * @property {string} description
  * @property {string} category
  * @property {string} address      Public business address supplied by the owner
  * @property {string} localityId
  * @property {{label: string, value: string}[]} hours
- * @property {number[]} openDays   0 = Sunday
+ * @property {{day: number, opensAt: number, closesAt: number}[]} [weeklyHours]
+ *   Opening hours per day (see core/utils/hours.js); days without a range are closed
+ * @property {number[]} openDays   Older shops: one range for these days, 0 = Sunday
  * @property {number} opensAt      Minutes from midnight
  * @property {number} closesAt
  * @property {{inAppMessages: boolean, showPhone: boolean}} contactPreferences
  * @property {string} verification ShopVerification
+ * @property {string} [verificationNote] Why an admin rejected the shop
  * @property {number} createdAt
  *
  * @typedef {Object} ShopProduct
@@ -197,6 +201,7 @@ export const ReportTargetType = {
  * @property {string} authorId
  * @property {number} rating       1-5
  * @property {string} text
+ * @property {string[]} [images]  Up to 3 photos from the reviewer
  * @property {number} createdAt
  *
  * @typedef {Object} Report

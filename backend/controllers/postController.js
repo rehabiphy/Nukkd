@@ -9,6 +9,7 @@ import { notify } from '../services/notificationService.js';
 import { attachUsers, displayName, excludedUserIds } from '../services/userService.js';
 import { badRequest, forbidden, notFound } from '../utils/httpError.js';
 import { list, paged, pagination, textMatch } from '../utils/query.js';
+import { homeLocalityId, localityFilter } from '../services/localityService.js';
 
 const viewerId = (req) => (req.user ? String(req.user._id) : null);
 const toObjectId = (id) => new mongoose.Types.ObjectId(String(id));
@@ -77,7 +78,11 @@ const toPollOptions = (labels) => {
   return clean.map((label, index) => ({ id: `o_${index + 1}`, label }));
 };
 
-// @desc    The Feed, newest first
+// How long a neighbourhood's own posts stay above the rest of the city.
+const LOCAL_FIRST_DAYS = 7;
+
+// @desc    The Feed, newest first. With localityId: the whole city, with
+//          that neighbourhood's posts from the last week first.
 // @route   GET /api/posts?types&type&groupId&authorId&localityId&q&page&limit
 // @access  Public
 export const getPosts = async (req, res) => {
@@ -92,15 +97,31 @@ export const getPosts = async (req, res) => {
   if (types.length) filter.type = { $in: types };
   if (type) filter.type = type;
   if (groupId) filter.groupId = groupId;
-  if (localityId) filter.localityId = localityId;
   if (authorId) filter.authorId = excluded.includes(String(authorId)) ? null : authorId;
 
   const page = pagination(req.query);
-  const [docs, total] = await Promise.all([
-    Post.find(filter).sort({ createdAt: -1 }).skip(page.skip).limit(page.limit),
-    Post.countDocuments(filter),
-  ]);
-  res.json(paged(await presentPosts(docs, req.user, excluded), total, page));
+  if (!localityId) {
+    const [docs, total] = await Promise.all([
+      Post.find(filter).sort({ createdAt: -1 }).skip(page.skip).limit(page.limit),
+      Post.countDocuments(filter),
+    ]);
+    return res.json(paged(await presentPosts(docs, req.user, excluded), total, page));
+  }
+
+  // A locality's feed covers its whole city: the neighbourhood's posts from
+  // the last week first, then everything else in the city, newest first.
+  const since = new Date(Date.now() - LOCAL_FIRST_DAYS * 24 * 60 * 60 * 1000);
+  const recentHere = { localityId: String(localityId), createdAt: { $gte: since } };
+  const localFilter = { ...filter, ...recentHere };
+  const restFilter = { ...filter, localityId: await localityFilter(localityId), $nor: [recentHere] };
+  const [localTotal, restTotal] = await Promise.all([Post.countDocuments(localFilter), Post.countDocuments(restFilter)]);
+  const local =
+    page.skip < localTotal ? await Post.find(localFilter).sort({ createdAt: -1 }).skip(page.skip).limit(page.limit) : [];
+  const room = page.limit - local.length;
+  const rest = room > 0
+    ? await Post.find(restFilter).sort({ createdAt: -1 }).skip(Math.max(0, page.skip - localTotal)).limit(room)
+    : [];
+  res.json(paged(await presentPosts([...local, ...rest], req.user, excluded), localTotal + restTotal, page));
 };
 
 // @desc    One post
@@ -126,7 +147,7 @@ export const createPost = async (req, res) => {
     type,
     text,
     imageUri: await storeImage(req.body.imageUri, 'posts', `post_${req.user._id}`),
-    localityId: req.body.localityId || req.user.localityId || 'loc_andheri_w',
+    localityId: req.body.localityId || homeLocalityId(req.user),
     groupId: groupId || null,
     pollOptions: type === 'poll' ? toPollOptions(req.body.pollOptions) : undefined,
   });

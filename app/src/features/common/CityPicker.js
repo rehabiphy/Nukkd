@@ -87,7 +87,7 @@ export const CityCard = ({ value, onChange, autoDetect = false, style }) => {
             </>
           ) : value?.city ? (
             <>
-              <Text style={type.h3}>{value.city}</Text>
+              <Text style={type.h3}>{value.area ? `${value.area}, ${value.city}` : value.city}</Text>
               <Text style={type.caption}>
                 {[value.state && value.state !== value.city ? value.state : null, detected ? 'Found from your location' : null]
                   .filter(Boolean)

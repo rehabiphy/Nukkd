@@ -5,7 +5,9 @@ import { DEFAULT_NOTIFICATION_PREFS, PILOT_LOCALITIES } from './catalog';
 // server and update it after each change; screens read it through repository
 // selectors. Nothing is persisted: it is refilled from the API on start.
 
-export const DEFAULT_LOCALITY_ID = 'loc_andheri_w';
+// No area until the account (or the person) picks one: the app never assumes
+// a neighbourhood the user is not in.
+export const DEFAULT_LOCALITY_ID = null;
 
 export const createEmptyState = () => ({
   currentUserId: null,

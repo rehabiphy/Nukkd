@@ -4,6 +4,7 @@ import { storeImage } from '../services/imageService.js';
 import { attachUsers, excludedUserIds } from '../services/userService.js';
 import { badRequest, forbidden, notFound } from '../utils/httpError.js';
 import { flag, list, paged, pagination, textMatch } from '../utils/query.js';
+import { homeLocalityId, localityFilter } from '../services/localityService.js';
 
 const memberOf = (group, userId) => group.members.find((m) => String(m.userId) === String(userId)) || null;
 
@@ -33,7 +34,8 @@ export const getGroups = async (req, res) => {
   const filter = { ...textMatch(req.query.q, ['name', 'description']) };
   const interestIds = list(req.query.interestIds);
   if (interestIds.length) filter.interestId = { $in: interestIds };
-  if (req.query.localityId) filter.localityId = req.query.localityId;
+  // A locality's list covers its whole city.
+  if (req.query.localityId) filter.localityId = await localityFilter(req.query.localityId);
   if (flag(req.query.mine)) {
     if (!req.user) {
       return res.json(paged([], 0, pagination(req.query)));
@@ -82,7 +84,7 @@ export const createGroup = async (req, res) => {
     name: req.body.name,
     description: req.body.description,
     interestId: req.body.interestId,
-    localityId: req.body.localityId || req.user.localityId || 'loc_andheri_w',
+    localityId: req.body.localityId || homeLocalityId(req.user),
     coverUri: await storeImage(req.body.coverUri, 'groups', `group_${req.user._id}`),
     createdBy: req.user._id,
     members: [{ userId: req.user._id, role: 'admin' }],

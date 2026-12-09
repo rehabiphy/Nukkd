@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { CalendarPlus, CalendarX, Check, Send } from 'lucide-react-native';
+import { CalendarPlus, CalendarX, Check, MapPinned, Send } from 'lucide-react-native';
 import {
   AppHeader,
   DemoNotice,
@@ -30,8 +30,10 @@ const PRICING = [
   { id: 'free', label: 'Free' },
   { id: 'paid', label: 'Paid' },
 ];
-import { activitiesRepository } from '../../data/repositories';
+import { activitiesRepository, profileRepository } from '../../data/repositories';
 import { getState, useAppState } from '../../data/store';
+import { placeArea } from '../../core/location';
+import { VenuePicker } from '../common/VenuePicker';
 
 const DAY = 24 * 3600000;
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -73,8 +75,9 @@ export const ACTIVITY_RULES = {
     (value, values) =>
       values.day != null && toTimestamps(values).startAt <= Date.now() ? 'The start time must be in the future.' : null,
   ],
-  venue: [required('Enter a venue or meeting point.'), minLength(4)],
-  localityId: [required('Choose a locality.')],
+  venue: [required('Search for the venue on the map, or type its name.'), minLength(4)],
+  // A place picked from the map sets the locality; a typed venue needs one.
+  localityId: [(value, values) => (!values.place && !value ? 'Choose a locality.' : null)],
   capacity: [numeric({ min: 2, max: 500, integer: true, message: 'Capacity must be between 2 and 500.' })],
   fee: [numeric({ min: 0, max: 100000, message: 'Enter a valid fee, or 0 for free.' })],
 };
@@ -123,6 +126,7 @@ const toForm = (activity) => {
       startMinutes: null,
       durationMinutes: '60',
       venue: '',
+      place: null,
       localityId: getState().selectedLocalityId,
       capacity: 10,
       fee: '0',
@@ -139,6 +143,7 @@ const toForm = (activity) => {
     startMinutes: String(start.getHours() * 60 + start.getMinutes()),
     durationMinutes: String(Math.round((activity.endAt - activity.startAt) / 60000)),
     venue: activity.venue,
+    place: activity.place || null,
     localityId: activity.localityId,
     capacity: activity.capacity,
     fee: String(activity.fee),
@@ -196,6 +201,14 @@ const ActivityForm = ({ route, editing }) => {
   const timeSlots = !form.startMinutes || TIME_SLOTS.some((s) => s.id === form.startMinutes)
     ? TIME_SLOTS
     : [...TIME_SLOTS, { id: form.startMinutes, label: 'Current time' }];
+
+  const me = profileRepository.me(state);
+
+  // A place from the map brings its locality; a typed venue keeps the chosen one.
+  const pickVenue = ({ venue, place, localityId }) => {
+    setForm((f) => ({ ...f, venue, place, ...(place ? { localityId } : {}) }));
+    setErrors((e) => ({ ...e, venue: undefined, localityId: undefined }));
+  };
 
   const preview = form.day != null && form.startMinutes != null ? toTimestamps(form) : null;
 
@@ -294,24 +307,35 @@ const ActivityForm = ({ route, editing }) => {
       </FormSection>
 
       <FormSection title="Where">
-        <FormField
+        <VenuePicker
           label={game ? 'Ground or court' : 'Venue'}
           required
-          value={form.venue}
-          onChangeText={set('venue')}
+          value={{ venue: form.venue, place: form.place }}
+          onChange={pickVenue}
           error={errors.venue}
-          placeholder={game ? 'e.g. Garden Lane park ground' : 'e.g. Community lawn, Palm Court'}
+          city={me?.city}
+          placeholder={game ? 'Search a ground, court or park' : 'Search a hall, park or venue'}
           helper="Use a public place, not a home address."
         />
         <MapPreview label={form.venue.trim() || 'Pick a public place'} style={styles.map} />
-        <SelectField
-          label="Locality"
-          required
-          options={state.localities.map((l) => ({ id: l.id, label: l.name }))}
-          value={form.localityId}
-          onChange={set('localityId')}
-          error={errors.localityId}
-        />
+        {form.place ? (
+          <View style={styles.areaRow} accessibilityLiveRegion="polite">
+            <MapPinned size={18} color={colors.primaryText} />
+            <View style={styles.flex}>
+              <Text style={type.label}>Locality</Text>
+              <Text style={type.body}>{placeArea(form.place) || 'From the map'}</Text>
+            </View>
+          </View>
+        ) : (
+          <SelectField
+            label="Locality"
+            required
+            options={state.localities.map((l) => ({ id: l.id, label: l.name }))}
+            value={form.localityId}
+            onChange={set('localityId')}
+            error={errors.localityId}
+          />
+        )}
       </FormSection>
 
       <FormSection title={game ? 'Players' : 'Tickets'}>
@@ -322,6 +346,7 @@ const ActivityForm = ({ route, editing }) => {
           min={2}
           max={500}
           unit={game ? 'players' : 'people'}
+          presets={game ? [4, 6, 10, 12, 22] : [10, 20, 50, 100, 200]}
           error={errors.capacity}
         />
         <SelectField label={game ? 'Cost to play' : 'Entry'} options={PRICING} value={pricing} onChange={setPricing} />
@@ -363,7 +388,17 @@ const ActivityForm = ({ route, editing }) => {
 };
 
 const styles = createStyles(() => ({
+  flex: { flex: 1 },
   map: { marginTop: spacing.md },
+  areaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.lg,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.primaryTint,
+  },
   noticeInline: { marginTop: spacing.md },
   field: { marginTop: spacing.lg },
   days: { gap: spacing.sm, paddingTop: spacing.sm },

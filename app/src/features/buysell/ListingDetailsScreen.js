@@ -238,7 +238,7 @@ export const ListingDetailsScreen = ({ route }) => {
       <ConfirmDialog
         visible={deleteOpen}
         title="Delete this listing?"
-        message="It will be removed from the Market and from anyone's Saved items."
+        message="It will be removed from Reuse and from anyone's Saved items."
         confirmLabel="Delete"
         destructive
         busy={pending}

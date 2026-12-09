@@ -4,10 +4,12 @@ import Activity from '../models/Activity.js';
 import Rsvp from '../models/Rsvp.js';
 import SavedItem from '../models/SavedItem.js';
 import { storeImage } from '../services/imageService.js';
+import { localityForPlace } from './localityController.js';
 import { notify } from '../services/notificationService.js';
 import { attachUsers, displayName, excludedUserIds } from '../services/userService.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 import { flag, paged, pagination, textMatch } from '../utils/query.js';
+import { localityFilter } from '../services/localityService.js';
 import { DAY, localParts, toDate } from '../utils/time.js';
 
 const isGame = (activity) => GAME_CATEGORIES.includes(activity.category);
@@ -89,7 +91,43 @@ const activityFields = async (body, user) => {
   if (body.coverUri !== undefined) {
     fields.coverUri = await storeImage(body.coverUri, 'activities', `activity_${user._id}`);
   }
+  if (body.place !== undefined) {
+    fields.place = toPlace(body.place);
+    // A picked place decides the locality; a typed venue keeps the one chosen.
+    if (fields.place) {
+      const locality = await localityForPlace({ ...fields.place, areaNames: textList(body.place.areaNames) }, { create: true });
+      fields.localityId = locality ? locality._id : null;
+      if (locality) {
+        fields.place.area = locality.name;
+      }
+    }
+  }
   return fields;
+};
+
+const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+const textList = (value) => (Array.isArray(value) ? value.slice(0, 6).map((v) => text(v, 80)).filter(Boolean) : []);
+const coordinate = (value, max) => (Number.isFinite(Number(value)) && Math.abs(Number(value)) <= max && value !== null && value !== '' ? Number(value) : null);
+
+// A venue picked from Google Maps (GET /localities/places/:placeId), or null.
+const toPlace = (place) => {
+  if (!place || typeof place !== 'object') {
+    return null;
+  }
+  const placeId = text(place.placeId, 300);
+  if (!placeId) {
+    throw badRequest('Choose the venue from the list', { venue: 'Choose the venue from the list' });
+  }
+  return {
+    placeId,
+    name: text(place.name, 120),
+    address: text(place.address, 300),
+    area: text(place.area, 80),
+    city: text(place.city, 80),
+    state: text(place.state, 80),
+    lat: coordinate(place.lat, 90),
+    lng: coordinate(place.lng, 180),
+  };
 };
 
 // @desc    Upcoming public games and events, soonest first.
@@ -111,7 +149,8 @@ export const getActivities = async (req, res) => {
   if (category) filter.category = category;
   if (flag(req.query.free)) filter.fee = 0;
   if (flag(req.query.paid)) filter.fee = { $gt: 0 };
-  if (localityId) filter.localityId = localityId;
+  // A locality's list covers its whole city.
+  if (localityId) filter.localityId = await localityFilter(localityId);
   if (organiserId) filter.organiserId = excluded.includes(String(organiserId)) ? null : organiserId;
 
   const page = pagination(req.query);
@@ -183,7 +222,8 @@ export const createActivity = async (req, res) => {
     throw badRequest('Choose a time in the future', { startAt: 'Choose a time in the future' });
   }
   const activity = await Activity.create({
-    localityId: req.user.localityId || 'loc_andheri_w',
+    // Without a picked place or chosen locality, the organiser's own.
+    ...(fields.place ? {} : { localityId: req.user.localityId || null }),
     ...fields,
     organiserId: req.user._id,
     visibility: 'public',

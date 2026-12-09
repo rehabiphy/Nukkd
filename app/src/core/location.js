@@ -65,8 +65,9 @@ const currentPosition = () =>
 // ~100 m is plenty to name the city and keeps the exact spot off the wire.
 const roundCoordinate = (n) => Math.round(n * 1000) / 1000;
 
-// Asks for location, reads it and looks up the city. Resolves to
-// { status: 'found', city: { city, state } } or { status } where status is
+// Asks for location, reads it and looks up the city and neighbourhood.
+// Resolves to { status: 'found', city: { city, state, area } } (area is the
+// neighbourhood, '' when Google names none) or { status } where status is
 // 'denied' | 'blocked' | 'off' | 'unknown' (no city there) | 'error'.
 export const detectCity = async () => {
   const permission = await askLocationPermission().catch(() => 'error');
@@ -81,7 +82,9 @@ export const detectCity = async () => {
   }
   try {
     const { city } = await api.get('/localities/city', { lat: roundCoordinate(coords.latitude), lng: roundCoordinate(coords.longitude) });
-    return city?.city ? { status: 'found', city: { city: city.city, state: city.state || '' } } : { status: 'unknown' };
+    return city?.city
+      ? { status: 'found', city: { city: city.city, state: city.state || '', area: city.area || '' } }
+      : { status: 'unknown' };
   } catch (error) {
     return { status: 'error' };
   }
@@ -111,3 +114,31 @@ export const cityLabel = (place) => {
 };
 
 export const sameCity = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// ---- Venues (games and events) ---------------------------------------------
+
+// One id per venue search: Google bills a search and its pick together.
+export const newSearchSession = () =>
+  `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+// Grounds, parks and halls matching `query`; places in `city` come first.
+// [{ placeId, name, address }]
+export const searchVenues = async (query, { city, session } = {}) => {
+  const { items } = await api.get('/localities/places', { q: query.trim(), city, session });
+  return items || [];
+};
+
+// A picked venue: { place: { placeId, name, address, lat, lng, area, areaNames,
+// city, state }, localityId } where localityId is the Nukkd locality it is
+// in, or null.
+export const getVenue = (placeId, { session } = {}) =>
+  api.get(`/localities/places/${encodeURIComponent(placeId)}`, { session });
+
+// "Dadar West, Mumbai"
+export const placeArea = (place) => [place?.area, place?.city].filter(Boolean).join(', ');
+
+// Google Maps on the phone (or the browser), showing this place.
+export const googleMapsUrl = (place) => {
+  const query = place.lat != null && place.lng != null ? `${place.lat},${place.lng}` : [place.name, place.address].filter(Boolean).join(', ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}&query_place_id=${encodeURIComponent(place.placeId)}`;
+};

@@ -73,8 +73,8 @@ describe('navigation reducer', () => {
 });
 
 describe('route registry', () => {
-  test('bottom navigation has six tabs: Feed, Activities, Events, Shops, Market, Meet', () => {
-    expect(TAB_ITEMS.map((t) => t.label)).toEqual(['Feed', 'Activities', 'Events', 'Shops', 'Market', 'Meet']);
+  test('bottom navigation has six tabs: Feed, Activities, Events, Shops, Reuse, Meet', () => {
+    expect(TAB_ITEMS.map((t) => t.label)).toEqual(['Feed', 'Activities', 'Events', 'Shops', 'Reuse', 'Meet']);
     TAB_ITEMS.forEach((t) => expect(t.icon).toBeTruthy());
     expect(TAB_ITEMS.map((t) => t.id)).toEqual(TABS);
   });
@@ -93,7 +93,7 @@ describe('route registry', () => {
 
   test('breadcrumb labels only name routes that exist', () => {
     Object.keys(ROUTE_LABELS).forEach((name) => expect(ROUTES[name]).toBeDefined());
-    expect(routeLabel('Market')).toBe('Market');
+    expect(routeLabel('Market')).toBe('Reuse');
     expect(routeLabel('NoSuchRoute')).toBe('Back');
   });
 

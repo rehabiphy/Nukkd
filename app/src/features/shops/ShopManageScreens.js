@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { BadgeCheck, Check, CircleHelp, Clock, Eye, MessageCircle, PackageCheck, PackageX, Pencil, Plus, Send, ShoppingBasket, Star, Store, Trash2 } from 'lucide-react-native';
+import { BadgeCheck, Check, CircleAlert, CircleHelp, Clock, Eye, Images, MessageCircle, PackageCheck, PackageX, Pencil, Plus, Send, ShoppingBasket, Star, Store, Trash2 } from 'lucide-react-native';
 import {
   AppHeader,
   BottomSheet,
@@ -13,6 +13,7 @@ import {
   FormField,
   FormSection,
   IconButton,
+  ImagePickerField,
   LoadingState,
   NotFoundGate,
   PrimaryButton,
@@ -34,8 +35,10 @@ import { colors, layout, radius, spacing, type, createStyles } from '../../core/
 import { formatPrice, pluralize } from '../../core/utils/format';
 import { maxLength, minLength, numeric, required, validate } from '../../core/utils/validation';
 import { SHOP_CATEGORIES, labelFor } from '../../data/catalog';
-import { profileRepository, shopsRepository } from '../../data/repositories';
+import { MAX_REVIEW_PHOTOS, MAX_SHOP_PHOTOS, profileRepository, shopsRepository } from '../../data/repositories';
 import { getState, useAppState } from '../../data/store';
+import { checkDays, defaultDays, toDays, weeklyHoursOf } from '../../core/utils/hours';
+import { WeeklyHoursField } from './WeeklyHoursField';
 
 // ---- Register / edit shop --------------------------------------------------
 
@@ -45,7 +48,7 @@ export const SHOP_RULES = {
   description: [required('Describe what the shop sells.'), minLength(20, 'Add a little more detail (at least 20 characters).')],
   address: [required('Enter the public business address.'), minLength(8, 'Enter a fuller address customers can find.')],
   localityId: [required('Choose a locality.')],
-  hoursText: [required('Enter your opening hours, e.g. Mon–Sat 10 AM – 9 PM.')],
+  days: [(days) => checkDays(days)],
 };
 
 // Your shop, loaded from the server (null when you have none yet).
@@ -56,8 +59,15 @@ const useMyShop = () => {
   return { state, shop, remote };
 };
 
-// Free-text hours are stored as one "Opening hours" row.
+// Hours typed as free text by older versions of the app, shown as a reminder
+// while the owner sets the real hours.
 const hoursToText = (hours = []) => hours.map((h) => (h.label === 'Opening hours' ? h.value : `${h.label}: ${h.value}`)).join(', ');
+
+// The form starts from the saved hours, or Monday to Saturday 10 AM – 8 PM.
+const startingDays = (shop) => {
+  const ranges = weeklyHoursOf(shop);
+  return ranges.length ? toDays(ranges) : defaultDays();
+};
 
 export const ShopFormScreen = () => {
   const { shop, remote } = useMyShop();
@@ -85,8 +95,9 @@ const ShopForm = ({ existing }) => {
           description: existing.description,
           address: existing.address,
           localityId: existing.localityId,
-          hoursText: hoursToText(existing.hours),
+          days: startingDays(existing),
           inAppMessages: existing.contactPreferences?.inAppMessages !== false,
+          photos: shopsRepository.photos(existing),
         }
       : {
           name: '',
@@ -94,8 +105,9 @@ const ShopForm = ({ existing }) => {
           description: '',
           address: '',
           localityId: getState().selectedLocalityId,
-          hoursText: '',
+          days: defaultDays(),
           inAppMessages: true,
+          photos: [],
         },
   );
   const [errors, setErrors] = useState({});
@@ -112,12 +124,13 @@ const ShopForm = ({ existing }) => {
       toast.show('Fix the highlighted fields to continue.', 'error');
       return;
     }
-    // The server says "hours"; the form says "hoursText".
-    const onFieldErrors = ({ hours, ...fieldErrors }) =>
-      setErrors((e) => ({ ...e, ...fieldErrors, ...(hours ? { hoursText: hours } : {}) }));
+    // The server says "weeklyHours"; the form keeps them per day.
+    const onFieldErrors = ({ weeklyHours, ...fieldErrors }) =>
+      setErrors((e) => ({ ...e, ...fieldErrors, ...(weeklyHours ? { days: weeklyHours } : {}) }));
     if (existing) {
       run(() => shopsRepository.update(existing.id, form), {
-        success: 'Shop details updated',
+        // Saving a rejected shop sends it back for review.
+        success: existing.verification === 'rejected' ? 'Saved and sent for review again' : 'Shop details updated',
         onFieldErrors,
         onSuccess: () => nav.goBack(),
       });
@@ -176,13 +189,23 @@ const ShopForm = ({ existing }) => {
           onChange={set('localityId')}
           error={errors.localityId}
         />
-        <FormField
-          label="Opening hours"
-          required
-          value={form.hoursText}
-          onChangeText={set('hoursText')}
-          error={errors.hoursText}
-          placeholder="Mon–Sat 10 AM – 9 PM, Sunday closed"
+      </FormSection>
+      <FormSection title="Opening hours">
+        <WeeklyHoursField
+          days={form.days}
+          onChange={set('days')}
+          error={errors.days}
+          note={existing && !weeklyHoursOf(existing).length ? hoursToText(existing.hours) : ''}
+        />
+      </FormSection>
+      <FormSection title="Photos">
+        <ImagePickerField
+          label={null}
+          images={form.photos}
+          onChange={set('photos')}
+          max={MAX_SHOP_PHOTOS}
+          error={errors.photos}
+          helper={`Up to ${MAX_SHOP_PHOTOS} photos: the shop front, inside and your products. The first one is the cover.`}
         />
       </FormSection>
       <FormSection title="Contact preferences">
@@ -211,7 +234,73 @@ const EMPTY_PRODUCT = { name: '', price: '', unit: '', description: '' };
 const VERIFICATION_PILLS = {
   verified: { label: 'Verified', tone: 'primary', icon: BadgeCheck },
   pending: { label: 'Verification pending', tone: 'warning', icon: Clock },
+  rejected: { label: 'Rejected', tone: 'danger', icon: CircleAlert },
   unverified: { label: 'Not verified', tone: 'neutral', icon: CircleHelp },
+};
+
+// The owner's photo gallery. Adding or removing a photo saves at once; the
+// first photo is the cover on lists and the shop page.
+const ShopPhotos = ({ shop }) => {
+  const { run, pending } = useAction();
+  // What the owner just picked, shown while it uploads.
+  const [draft, setDraft] = useState(null);
+  const photos = draft || shopsRepository.photos(shop);
+
+  const save = (next) => {
+    const added = next.length > photos.length;
+    setDraft(next);
+    run(() => shopsRepository.setPhotos(shop.id, next), {
+      success: added ? 'Photos added' : 'Photo removed',
+    }).then(() => setDraft(null));
+  };
+
+  return (
+    <>
+      <SectionHeading title={`Photos (${photos.length})`} icon={Images} />
+      <View style={layout.px}>
+        <ImagePickerField
+          label={null}
+          images={photos}
+          onChange={save}
+          max={MAX_SHOP_PHOTOS}
+          helper={
+            pending
+              ? 'Saving photos…'
+              : `Add up to ${MAX_SHOP_PHOTOS} photos of the shop front, inside and products. The first one is the cover.`
+          }
+        />
+      </View>
+    </>
+  );
+};
+
+// What the Nukkd team decided about the shop, and what the owner can do next.
+const VerificationNotice = ({ shop }) => {
+  if (shop.verification === 'rejected') {
+    return (
+      <DemoNotice
+        style={styles.notice}
+        tone="danger"
+        title="Verification was not approved"
+        text={`${shop.verificationNote || 'Our team could not verify this shop.'}
+
+Fix this with Edit details and save. Your shop then goes back for review.`}
+      />
+    );
+  }
+  if (shop.verification === 'pending') {
+    return (
+      <DemoNotice
+        style={styles.notice}
+        text={
+          shop.verificationNote
+            ? 'Thanks for the changes. Our team will check your shop again and notify you.'
+            : 'Our team is checking your shop. You will get a notification when it is verified.'
+        }
+      />
+    );
+  }
+  return null;
 };
 
 export const ManageShopScreen = () => {
@@ -228,6 +317,7 @@ export const ManageShopScreen = () => {
     cached: true,
     enabled: !!shop,
   });
+  useRemote(() => shopsRepository.loadReviews(shop.id), [shop?.id], { cached: true, enabled: !!shop });
 
   if (!shop && remote.status !== 'ready') {
     return (
@@ -253,7 +343,8 @@ export const ManageShopScreen = () => {
 
   const products = shopsRepository.products(state, shop.id);
   const rating = shopsRepository.rating(state, shop.id);
-  const pill = VERIFICATION_PILLS[shop.verification];
+  const reviews = shopsRepository.reviews(state, shop.id);
+  const pill = VERIFICATION_PILLS[shop.verification] || VERIFICATION_PILLS.unverified;
 
   const addProduct = () => {
     const result = validate(PRODUCT_RULES, product);
@@ -290,6 +381,9 @@ export const ManageShopScreen = () => {
           <SecondaryButton label="Edit details" icon={Pencil} onPress={() => nav.navigate('ShopForm')} style={layout.flex} />
         </ButtonRow>
       </Card>
+      <VerificationNotice shop={shop} />
+
+      <ShopPhotos shop={shop} />
 
       <SectionHeading title="Catalogue" icon={ShoppingBasket} actionLabel="Add item" onAction={() => setSheetOpen(true)} />
       {products.length === 0 && productsRemote.refreshing ? (
@@ -332,6 +426,25 @@ export const ManageShopScreen = () => {
           ))}
         </Card>
       )}
+
+      <SectionHeading
+        title={`Reviews (${rating.count})`}
+        icon={Star}
+        actionLabel={reviews.length > 0 ? 'See all' : undefined}
+        onAction={() => nav.navigate('ShopReviews', { shopId: shop.id })}
+      />
+      <Card style={styles.listCard}>
+        {reviews.length === 0 ? (
+          <Text style={[type.body, styles.reviewEmpty]}>No reviews yet. Customers can rate your shop and add photos from your shop page.</Text>
+        ) : (
+          reviews.slice(0, 3).map((review, index) => (
+            <View key={review.id}>
+              {index > 0 ? <Divider /> : null}
+              <ReviewItem review={review} />
+            </View>
+          ))
+        )}
+      </Card>
 
       <BottomSheet
         visible={sheetOpen}
@@ -380,6 +493,7 @@ export const ShopReviewsScreen = ({ route }) => {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [stars, setStars] = useState(0);
   const [text, setText] = useState('');
+  const [images, setImages] = useState([]);
   const [errors, setErrors] = useState({});
 
   const shop = shopsRepository.getById(state, route.shopId);
@@ -411,6 +525,7 @@ export const ShopReviewsScreen = ({ route }) => {
     // Reviewing again replaces your review, so start from it.
     setStars(myReview?.rating || 0);
     setText(myReview?.text || '');
+    setImages(myReview?.images || []);
     setErrors({});
     setSheetOpen(true);
   };
@@ -427,7 +542,7 @@ export const ShopReviewsScreen = ({ route }) => {
     if (Object.keys(next).length > 0) {
       return;
     }
-    run(() => shopsRepository.addReview(shop.id, { rating: stars, text }), {
+    run(() => shopsRepository.addReview(shop.id, { rating: stars, text, images }), {
       success: alreadyReviewed ? 'Your review was updated' : 'Thanks! Your review is posted.',
       onFieldErrors: ({ rating: ratingError, ...fieldErrors }) =>
         setErrors((e) => ({ ...e, ...fieldErrors, ...(ratingError ? { stars: ratingError } : {}) })),
@@ -435,6 +550,7 @@ export const ShopReviewsScreen = ({ route }) => {
         setSheetOpen(false);
         setStars(0);
         setText('');
+        setImages([]);
       },
     });
   };
@@ -511,6 +627,17 @@ export const ShopReviewsScreen = ({ route }) => {
           placeholder="What did you buy, and how was it?"
           maxLength={400}
         />
+        <ImagePickerField
+          label="Photos (optional)"
+          images={images}
+          onChange={(next) => {
+            setImages(next);
+            setErrors((e) => ({ ...e, images: undefined }));
+          }}
+          max={MAX_REVIEW_PHOTOS}
+          error={errors.images}
+          helper={`Up to ${MAX_REVIEW_PHOTOS} photos of what you bought or the shop.`}
+        />
       </BottomSheet>
     </Screen>
   );
@@ -521,6 +648,7 @@ const styles = createStyles(() => ({
   card: { marginHorizontal: spacing.lg, marginTop: spacing.lg },
   listCard: { marginHorizontal: spacing.lg, paddingVertical: spacing.xs },
   stats: { marginTop: spacing.sm },
+  reviewEmpty: { paddingVertical: spacing.md },
   actions: { marginTop: spacing.lg },
   productRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
   bigRating: { fontSize: 40, lineHeight: 46, fontWeight: '800', color: colors.primaryText, marginRight: spacing.md },

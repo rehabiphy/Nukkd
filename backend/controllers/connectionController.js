@@ -4,6 +4,7 @@ import { notify } from '../services/notificationService.js';
 import { displayName, excludedUserIds, isBlockedBetween, publicProfile, sharedInterests } from '../services/userService.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 import { list, pageOf, pagination, textMatch } from '../utils/query.js';
+import { localityFilter } from '../services/localityService.js';
 
 // The live (not declined) connection between the viewer and another user.
 export const connectionBetween = (meId, otherId) =>
@@ -62,11 +63,14 @@ export const discoverPeople = async (viewer, { q, interestIds = [], localityId }
   const excluded = await excludedUserIds(viewer);
   const hidden = (viewer?.hiddenProfiles || []).map(String);
   const browsing = localityId || viewer?.localityId;
+  // People in the same city; "my locality only" profiles only in their own
+  // neighbourhood.
+  const inCity = browsing ? { localityId: await localityFilter(browsing) } : {};
   const filter = {
     _id: { $nin: [...excluded, ...hidden, ...(viewer ? [String(viewer._id)] : [])] },
     isVerified: true,
     visibility: { $ne: 'hidden' },
-    $and: [{ $or: [{ visibility: 'everyone' }, { visibility: 'locality', localityId: browsing }] }],
+    $and: [{ $or: [{ visibility: 'everyone', ...inCity }, { visibility: 'locality', localityId: browsing }] }],
     ...textMatch(q, ['fullName', 'bio']),
   };
   if (interestIds.length) filter.interests = { $in: interestIds };

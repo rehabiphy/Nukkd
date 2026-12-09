@@ -14,7 +14,7 @@ export const TAB_ITEMS = [
   { id: 'play', label: 'Activities', icon: Volleyball },
   { id: 'events', label: 'Events', icon: CalendarDays },
   { id: 'shops', label: 'Shops', icon: Store },
-  { id: 'market', label: 'Market', icon: ShoppingBag },
+  { id: 'market', label: 'Reuse', icon: ShoppingBag },
   { id: 'meet', label: 'Meet', icon: Handshake },
 ];
 

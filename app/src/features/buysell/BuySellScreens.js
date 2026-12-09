@@ -35,7 +35,7 @@ import { ProfileButton } from '../common/HeaderBits';
 
 const CATEGORY_CHIPS = LISTING_CATEGORIES.map((c) => ({ id: c.id, label: shortLabel(c), icon: iconFor('listing', c.id) }));
 
-// ---- Market tab ------------------------------------------------------------
+// ---- Reuse tab (route "Market") ------------------------------------------
 
 export const MarketScreen = () => {
   const nav = useNav();
@@ -49,13 +49,13 @@ export const MarketScreen = () => {
     <Screen
       header={
         <AppHeader
-          title="Market"
+          title="Reuse"
           subtitle="Buy and sell with neighbours"
           right={
             <>
               <IconButton
                 icon={Search}
-                label="Search the market"
+                label="Search Reuse"
                 size={20}
                 filled
                 onPress={() => nav.navigate('ListingResults', { focus: true })}
@@ -212,7 +212,7 @@ export const ListingResultsScreen = ({ route }) => {
   };
 
   return (
-    <Screen header={<AppHeader title="Search the market" />}>
+    <Screen header={<AppHeader title="Search Reuse" />}>
       <View style={[layout.px, styles.search]}>
         <GlobalSearchBar value={query} onChangeText={setQuery} placeholder="Search products" autoFocus={!!route.focus} />
       </View>

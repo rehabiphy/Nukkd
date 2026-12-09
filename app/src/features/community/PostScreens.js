@@ -439,7 +439,7 @@ const styles = createStyles(() => ({
     justifyContent: 'center',
   },
   pollOptionSelected: { borderColor: colors.primary },
-  pollFill: { ...StyleSheet.absoluteFillObject, right: undefined, backgroundColor: colors.surfaceAlt },
+  pollFill: { ...StyleSheet.absoluteFill, right: undefined, backgroundColor: colors.surfaceAlt },
   pollFillSelected: { backgroundColor: colors.primaryBorder },
   pollContent: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   comment: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },

@@ -17,7 +17,7 @@ export const LocalityList = ({ localities, selectedId, currentId, onSelect, onWa
       } else if (!live) {
         tag = { label: 'Join waitlist', tone: 'neutral', icon: Hourglass };
       } else if (selected) {
-        tag = { label: 'Pilot area', tone: 'primary', icon: Rocket };
+        tag = { label: locality.auto ? 'Selected' : 'Pilot area', tone: 'primary', icon: Rocket };
       }
       return (
         <TouchableOpacity
@@ -32,7 +32,9 @@ export const LocalityList = ({ localities, selectedId, currentId, onSelect, onWa
           <AppImage uri={locality.imageUri} icon={MapPin} style={styles.thumb} />
           <View style={styles.body}>
             <Text style={type.h3}>{locality.name}</Text>
-            <Text style={type.caption}>{live ? `${locality.city} · live now` : `${locality.city} · coming soon`}</Text>
+            <Text style={type.caption}>
+              {!live ? `${locality.city} · coming soon` : locality.auto ? locality.city : `${locality.city} · live now`}
+            </Text>
           </View>
           {tag ? <StatusPill label={tag.label} icon={tag.icon} tone={tag.tone} /> : null}
         </TouchableOpacity>

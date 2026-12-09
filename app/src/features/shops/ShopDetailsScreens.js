@@ -5,6 +5,7 @@ import {
   Clock,
   EllipsisVertical,
   Flag,
+  Images,
   MessageCircle,
   MessageCircleOff,
   Navigation,
@@ -33,6 +34,7 @@ import {
   NotFoundGate,
   PrimaryButton,
   RatingStars,
+  PhotoGallery,
   ReportDialog,
   ReviewItem,
   SaveButton,
@@ -50,6 +52,7 @@ import { iconFor } from '../../core/modules';
 import { useNav } from '../../core/navigation/NavigationContext';
 import { colors, layout, spacing, type, createStyles } from '../../core/theme';
 import { formatPrice, matchesQuery, pluralize } from '../../core/utils/format';
+import { hoursRows, hoursStatus, weeklyHoursOf } from '../../core/utils/hours';
 import { labelFor } from '../../data/catalog';
 import { inboxRepository, profileRepository, shopsRepository } from '../../data/repositories';
 import { useAppState } from '../../data/store';
@@ -98,12 +101,6 @@ const useShopChat = (shop) => {
 
 // ---- Shop details ----------------------------------------------------------
 
-// 1290 -> "9:30 PM", 600 -> "10 AM"
-const clock = (minutes) => {
-  const hour = Math.floor(minutes / 60);
-  const min = minutes % 60;
-  return `${hour % 12 === 0 ? 12 : hour % 12}${min ? `:${String(min).padStart(2, '0')}` : ''} ${hour < 12 ? 'AM' : 'PM'}`;
-};
 
 export const ShopDetailsScreen = ({ route }) => {
   const nav = useNav();
@@ -120,13 +117,14 @@ export const ShopDetailsScreen = ({ route }) => {
   const rating = shopsRepository.rating(state, shop.id);
   const reviews = shopsRepository.reviews(state, shop.id);
   const products = shopsRepository.products(state, shop.id);
-  const openNow = shopsRepository.isOpenNow(shop);
+  const photos = shopsRepository.photos(shop);
   const verification = VERIFICATION[shop.verification];
 
   const messageShop = chat.start;
   const takesMessages = shop.contactPreferences?.inAppMessages !== false;
-  // Shops registered with free-text hours have no structured times to check.
-  const knowsHours = (shop.openDays || []).length > 0;
+  // Shops registered with free-text hours have no times to check.
+  const ranges = weeklyHoursOf(shop);
+  const status = hoursStatus(ranges);
   const directions = () => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`).catch(() => {});
 
   const footer = mine ? (
@@ -160,13 +158,7 @@ export const ShopDetailsScreen = ({ route }) => {
 
       <View style={styles.body}>
         <View style={[layout.wrap, styles.statusRow]}>
-          {knowsHours ? (
-            <StatusPill
-              label={openNow ? `Open · closes ${clock(shop.closesAt)}` : `Closed · opens ${clock(shop.opensAt)}`}
-              icon={Clock}
-              tone={openNow ? 'success' : 'neutral'}
-            />
-          ) : null}
+          {status ? <StatusPill label={status.label} icon={Clock} tone={status.open ? 'success' : 'neutral'} /> : null}
           {verification ? <StatusPill label={verification.label} tone={verification.tone} icon={verification.icon} /> : null}
         </View>
         <TouchableOpacity
@@ -181,6 +173,22 @@ export const ShopDetailsScreen = ({ route }) => {
         <Text style={[type.body, styles.description]}>{shop.description}</Text>
       </View>
 
+      {photos.length > 0 || mine ? (
+        <>
+          <SectionHeading
+            title={`Photos (${photos.length})`}
+            icon={Images}
+            actionLabel={mine ? 'Add photos' : undefined}
+            onAction={() => nav.navigate('ManageShop')}
+          />
+          {photos.length > 0 ? (
+            <PhotoGallery photos={photos} label={`${shop.name} photo`} />
+          ) : (
+            <Text style={[type.caption, layout.px]}>Add photos of your shop front, inside and products so neighbours know it when they see it.</Text>
+          )}
+        </>
+      ) : null}
+
       <View style={layout.block}>
         <Card style={styles.ownerCard}>
           <UserRow userId={shop.ownerId} caption={mine ? 'Your shop' : 'Owner'} />
@@ -191,7 +199,7 @@ export const ShopDetailsScreen = ({ route }) => {
         style={styles.block}
         rows={[
           { label: 'Address', value: shop.address },
-          ...(shop.hours || []).map((row) => ({ label: row.label, value: row.value })),
+          ...(ranges.length ? hoursRows(ranges) : (shop.hours || []).map((row) => ({ label: row.label, value: row.value }))),
           {
             label: 'Contact',
             value: takesMessages ? 'Messages on Nukkd' : 'Visit in person',

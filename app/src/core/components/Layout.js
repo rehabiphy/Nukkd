@@ -1,10 +1,11 @@
 import React, { useId } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react-native';
 import { useNav, useScreenIndex, useScreenParent } from '../navigation/NavigationContext';
 import { routeLabel } from '../navigation/routeLabels';
 import { colors, radius, spacing, touchTarget, type, createStyles, themed } from '../theme';
+import { KeyboardSpace } from './Keyboard';
 import { AppImage } from './Media';
 
 // Page shell. `footer` stays pinned above the keyboard; `scroll={false}` is
@@ -39,11 +40,7 @@ export const Screen = ({ header, footer, dock, fab, children, scroll = true, con
   if (!keyboard) {
     return content;
   }
-  return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      {content}
-    </KeyboardAvoidingView>
-  );
+  return <KeyboardSpace>{content}</KeyboardSpace>;
 };
 
 // The design's page header: a bold, left-aligned title with a quiet subtitle
@@ -366,7 +363,7 @@ const styles = createStyles(() => ({
   },
   actionText: { fontSize: 13, lineHeight: 18, fontWeight: '700' },
   hero: { width: '100%', overflow: 'hidden', backgroundColor: colors.hero },
-  heroImage: { ...StyleSheet.absoluteFillObject, borderRadius: 0 },
+  heroImage: { ...StyleSheet.absoluteFill, borderRadius: 0 },
   heroTop: {
     position: 'absolute',
     top: spacing.md,

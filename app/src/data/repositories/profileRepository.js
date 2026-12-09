@@ -10,7 +10,7 @@ const toAccountFields = (patch) => {
   const body = {};
   if (patch.displayName !== undefined) body.fullName = patch.displayName;
   if (patch.avatarUri !== undefined) body.profilePicUrl = patch.avatarUri;
-  ['bio', 'publicDetails', 'interests', 'localityId', 'city', 'state', 'visibility', 'connectionPreference', 'showLocality'].forEach((key) => {
+  ['bio', 'publicDetails', 'interests', 'localityId', 'city', 'state', 'area', 'visibility', 'connectionPreference', 'showLocality'].forEach((key) => {
     if (patch[key] !== undefined) body[key] = patch[key];
   });
   return body;
@@ -30,7 +30,15 @@ export const profileRepository = {
 
   locality: (state, localityId) => state.localities.find((l) => l.id === localityId) || null,
   localityName: (state, localityId) => state.localities.find((l) => l.id === localityId)?.name || 'Nearby',
-  selectedLocality: (state) => state.localities.find((l) => l.id === state.selectedLocalityId) || state.localities[0],
+  // The area the app shows. Before one is known: the user's city, or a prompt.
+  selectedLocality: (state) => {
+    const found = state.localities.find((l) => l.id === state.selectedLocalityId);
+    if (found) {
+      return found;
+    }
+    const me = getUser(state, state.currentUserId);
+    return { id: state.selectedLocalityId || null, name: me?.city || 'Choose your area', city: me?.city || '', live: true };
+  },
 
   // Caches the signed-in account: who "me" is, their profile, locality and
   // notification settings. Takes a /auth/me or /auth/profile response.
@@ -40,6 +48,8 @@ export const profileRepository = {
       ...s,
       currentUserId: profile.id,
       selectedLocalityId: account.localityId || s.selectedLocalityId,
+      // The account's own area, which may be a neighbourhood not listed yet.
+      localities: account.locality ? upsert(s.localities, [account.locality]) : s.localities,
       users: mergeUsers(s.users, [profile]),
       notificationPrefs: account.notificationPrefs ? { ...s.notificationPrefs, ...account.notificationPrefs } : s.notificationPrefs,
     }));

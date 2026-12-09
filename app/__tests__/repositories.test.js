@@ -31,9 +31,9 @@ beforeEach(() => {
 });
 
 describe('approved modules', () => {
-  test('exactly Market, Shops, Feed, Activities & events and Meet', () => {
-    expect(MODULES.map((m) => m.title)).toEqual(['Market', 'Shops', 'Feed', 'Activities & events', 'Meet']);
-    // Search filters follow the tab order (Feed, Activities & events, Shops, Market), not module order.
+  test('exactly Reuse, Shops, Feed, Activities & events and Meet', () => {
+    expect(MODULES.map((m) => m.title)).toEqual(['Reuse', 'Shops', 'Feed', 'Activities & events', 'Meet']);
+    // Search filters follow the tab order (Feed, Activities & events, Shops, Reuse), not module order.
     expect(SEARCH_MODULES.map((m) => m.id).sort()).toEqual(['all', ...MODULES.map((m) => m.id)].sort());
   });
 
@@ -199,13 +199,52 @@ describe('Shops', () => {
       description: 'Fresh bread and tea cakes baked every morning.',
       address: '4 Market Road, Andheri West',
       localityId: 'loc_andheri_w',
-      hoursText: 'Every day 8 AM – 8 PM',
+      days: { 0: [], 1: [{ opensAt: 480, closesAt: 780 }, { opensAt: 960, closesAt: 1230 }], 2: [], 3: [], 4: [], 5: [], 6: [{ opensAt: 600, closesAt: 840 }] },
       inAppMessages: true,
     });
     expect(calls[0].body.name).toBe('Corner Bakery');
+    // Monday first, with its lunch break, then Saturday; closed days are left out.
+    expect(calls[0].body.weeklyHours).toEqual([
+      { day: 1, opensAt: 480, closesAt: 780 },
+      { day: 1, opensAt: 960, closesAt: 1230 },
+      { day: 6, opensAt: 600, closesAt: 840 },
+    ]);
+    expect(calls[0].body).not.toHaveProperty('hoursText');
     const mine = shopsRepository.mine(getState());
     expect(mine.name).toBe('Corner Bakery');
     expect(mine.verification).toBe('pending');
+  });
+});
+
+describe('Shop photos and reviews', () => {
+  test('a shop from before galleries shows its cover as its only photo', () => {
+    expect(shopsRepository.photos({ coverUri: 'c.jpg' })).toEqual(['c.jpg']);
+    expect(shopsRepository.photos({ coverUri: 'c.jpg', photos: ['a.jpg', 'b.jpg'] })).toEqual(['a.jpg', 'b.jpg']);
+    expect(shopsRepository.photos({ coverUri: null })).toEqual([]);
+  });
+
+  test('saving the gallery sends every photo and the first becomes the cover', async () => {
+    const calls = mockApi({
+      'PUT /shops/s_5': ({ body }) => ({ ...getState().shops.find((s) => s.id === 's_5'), photos: body.photos, coverUri: body.photos[0] }),
+    });
+    await shopsRepository.setPhotos('s_5', ['https://cdn/a.jpg', 'data:image/jpeg;base64,BBBB']);
+    expect(calls[0].body).toEqual({ photos: ['https://cdn/a.jpg', 'data:image/jpeg;base64,BBBB'] });
+    const shop = shopsRepository.getById(getState(), 's_5');
+    expect(shop.coverUri).toBe('https://cdn/a.jpg');
+    expect(shopsRepository.photos(shop)).toHaveLength(2);
+  });
+
+  test('a review is sent with its photos', async () => {
+    const me = getState().currentUserId;
+    const calls = mockApi(
+      {
+        'POST /shops/s_5/reviews': ({ body }) => ({ id: 'r_new', targetType: 'shop', targetId: 's_5', authorId: me, createdAt: 1, ...body }),
+        'GET /shops/s_5/reviews': { items: [], total: 0, page: 1, hasMore: false },
+      },
+      { unrouted: 'stall' },
+    );
+    await shopsRepository.addReview('s_5', { rating: 5, text: ' Great fresh bread ', images: ['data:image/jpeg;base64,CCCC'] });
+    expect(calls[0].body).toEqual({ rating: 5, text: 'Great fresh bread', images: ['data:image/jpeg;base64,CCCC'] });
   });
 });
 
@@ -272,6 +311,28 @@ describe('Community', () => {
     await communityRepository.joinGroup('g_1');
     expect(communityRepository.isMember(getState(), 'g_1')).toBe(true);
     expect(communityRepository.memberCount(getState(), 'g_1')).toBe(13);
+  });
+
+  test('a new group is sent with its photo and I am its admin', async () => {
+    const photo = 'data:image/jpeg;base64,AAAA';
+    const calls = mockApi({
+      'POST /groups': ({ body }) => ({ ...body, id: 'g_new', coverUri: 'https://cdn.example.com/g_new.jpg', isMember: true, isAdmin: true, memberCount: 1 }),
+    });
+    const group = await communityRepository.createGroup({
+      name: ' Versova Sunday Bakers ',
+      description: 'Home bakers swapping recipes every Sunday.',
+      interestId: 'cooking',
+      coverUri: photo,
+    });
+    expect(calls[0].body).toMatchObject({ name: 'Versova Sunday Bakers', coverUri: photo });
+    expect(communityRepository.getGroup(getState(), 'g_new').coverUri).toBe(group.coverUri);
+    expect(communityRepository.isMember(getState(), 'g_new')).toBe(true);
+  });
+
+  test('a new group without a photo sends none', async () => {
+    const calls = mockApi({ 'POST /groups': ({ body }) => ({ ...body, id: 'g_new', isMember: true, isAdmin: true, memberCount: 1 }) });
+    await communityRepository.createGroup({ name: 'Board game nights', description: 'Weekly board games at the clubhouse.', interestId: 'board_games' });
+    expect(calls[0].body.coverUri).toBeNull();
   });
 });
 

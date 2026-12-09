@@ -3,9 +3,7 @@ import {
   Animated,
   Dimensions,
   Easing,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +16,7 @@ import { errorMessage } from '../../api/apiClient';
 import { REPORT_REASONS } from '../../data/catalog';
 import { moderationRepository } from '../../data/repositories';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardSpace } from './Keyboard';
 import { colors, motion, radius, shadow, spacing, touchTarget, type, createStyles } from '../theme';
 import { PrimaryButton, SecondaryButton } from './Buttons';
 import { FormField } from './Form';
@@ -158,7 +157,7 @@ export const BottomSheet = ({ visible, title, onClose, children, footer }) => {
 
   return (
     <Modal visible={rendered} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardSpace>
         <View style={styles.overlayBottom}>
           <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
@@ -185,7 +184,7 @@ export const BottomSheet = ({ visible, title, onClose, children, footer }) => {
             {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
           </Animated.View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSpace>
     </Modal>
   );
 };

@@ -60,7 +60,7 @@ export const InboxScreen = () => {
                 ? 'There are no unread messages.'
                 : 'Message a seller, a shop or someone from Meet and the conversation appears here.'
             }
-            actionLabel={filter === 'unread' ? 'Show all' : 'Browse the market'}
+            actionLabel={filter === 'unread' ? 'Show all' : 'Browse Reuse'}
             onAction={() => (filter === 'unread' ? setFilter(null) : nav.switchTab('market'))}
           />
         ) : (
@@ -221,6 +221,8 @@ export const ConversationScreen = ({ route }) => {
         style={layout.flex}
         contentContainerStyle={styles.thread}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        // The list gets shorter when the keyboard opens: keep the latest message in view.
+        onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
         keyboardShouldPersistTaps="handled"
       >
         {conversation.context?.type === 'listing' ? (

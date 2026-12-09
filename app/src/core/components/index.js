@@ -15,7 +15,7 @@ export {
   ProgressBar,
 } from './Layout';
 export { PrimaryButton, SecondaryButton, TextButton, IconButton, Badge, ButtonRow, FloatingButton } from './Buttons';
-export { AppImage, Avatar, AvatarStack, MapPreview } from './Media';
+export { AppImage, Avatar, AvatarStack, MapPreview, PhotoGallery, PhotoViewer } from './Media';
 export { EmptyState, ErrorState, LoadingState, Loadable, NotFoundGate } from './States';
 export { useRemote, useAction } from '../hooks';
 export {

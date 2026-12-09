@@ -26,7 +26,7 @@ const KINDS = [
     label: 'Products',
     icon: ShoppingBag,
     tab: 'market',
-    empty: 'Save things from the Market to compare them later.',
+    empty: 'Save things from Reuse to compare them later.',
     render: (item) => <ListingCard key={item.id} listing={item} layout="row" />,
   },
   {

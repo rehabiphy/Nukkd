@@ -70,8 +70,16 @@ afterEach(() => {
 describe('finding the city', () => {
   test("sends the phone's rounded position to the server and returns the city", async () => {
     const calls = mockApi({ 'GET /localities/city': { city: MUMBAI } });
-    await expect(detectCity()).resolves.toEqual({ status: 'found', city: { city: 'Mumbai', state: 'Maharashtra' } });
+    await expect(detectCity()).resolves.toEqual({ status: 'found', city: { city: 'Mumbai', state: 'Maharashtra', area: '' } });
     expect(calls[0].params).toEqual({ lat: 19.12, lng: 72.847 });
+  });
+
+  test('the neighbourhood comes back with the city', async () => {
+    mockApi({ 'GET /localities/city': { city: { city: 'Lucknow', state: 'Uttar Pradesh', area: 'Telibagh' } } });
+    await expect(detectCity()).resolves.toEqual({
+      status: 'found',
+      city: { city: 'Lucknow', state: 'Uttar Pradesh', area: 'Telibagh' },
+    });
   });
 
   test('no city at that spot', async () => {
@@ -129,7 +137,7 @@ describe('city card', () => {
     const onChange = jest.fn();
     const tree = await mount(<CityCard value={null} onChange={onChange} autoDetect />);
     await settle();
-    expect(onChange).toHaveBeenLastCalledWith({ city: 'Mumbai', state: 'Maharashtra' });
+    expect(onChange).toHaveBeenLastCalledWith({ city: 'Mumbai', state: 'Maharashtra', area: '' });
 
     // The parent passes the found city back in; then "Change" opens the list.
     await act(async () => {
@@ -184,20 +192,85 @@ describe('onboarding location step', () => {
 
   const savedData = (props) => props.setUserData.mock.calls.reduce((data, [update]) => update(data), {});
 
-  test("the found city is saved with a neighbourhood in it", async () => {
-    mockApi({ 'GET /localities/city': { city: MUMBAI }, 'PUT /localities/mine': { localityId: 'loc_andheri_w' } });
+  test('the found city is saved, with no neighbourhood list on this step', async () => {
+    mockApi({ 'GET /localities/city': { city: MUMBAI } });
     const { tree, props } = await renderStep();
-    expect(textOf(tree)).toContain('Your neighbourhood in Mumbai');
+    expect(textOf(tree)).toContain('Mumbai');
+    expect(textOf(tree)).not.toContain('neighbourhood in');
+    expect(textOf(tree)).not.toContain("isn't live");
     await pressText(tree, 'Continue');
-    expect(savedData(props)).toEqual({ city: 'Mumbai', state: 'Maharashtra', localityId: 'loc_andheri_w' });
+    expect(savedData(props)).toEqual({ city: 'Mumbai', state: 'Maharashtra', area: '' });
     expect(props.onNext).toHaveBeenCalledWith('home');
   });
 
-  test('a city Nukkd is not in yet is saved without a neighbourhood', async () => {
+  test('the found neighbourhood is saved and shown first', async () => {
+    mockApi({ 'GET /localities/city': { city: { city: 'Lucknow', state: 'Uttar Pradesh', area: 'Telibagh' } } });
+    const { tree, props } = await renderStep();
+    expect(textOf(tree)).toContain("You'll see what's happening in Telibagh first, then the rest of Lucknow.");
+    await pressText(tree, 'Continue');
+    expect(savedData(props)).toEqual({ city: 'Lucknow', state: 'Uttar Pradesh', area: 'Telibagh' });
+  });
+
+  test('any city can be saved, with no neighbourhood', async () => {
     mockApi({});
     const { tree, props } = await renderStep({ city: 'Pune', state: 'Maharashtra' });
-    expect(textOf(tree)).toContain("Nukkd isn't live in Pune yet");
+    expect(textOf(tree)).toContain("You'll see what's happening across Pune.");
     await pressText(tree, 'Continue');
-    expect(savedData(props)).toEqual({ city: 'Pune', state: 'Maharashtra' });
+    expect(savedData(props)).toEqual({ city: 'Pune', state: 'Maharashtra', area: '' });
+  });
+});
+
+describe('your locality screen', () => {
+  const { LocalityScreen } = require('../src/features/settings/LocalityScreen');
+  const { NavigationProvider } = require('../src/core/navigation/NavigationContext');
+  const { createSeedState } = require('../src/data/mock');
+  const { getState } = require('../src/data/store');
+
+  const TELIBAGH = {
+    id: 'loc_lucknow_telibagh',
+    name: 'Telibagh',
+    city: 'Lucknow',
+    state: 'Uttar Pradesh',
+    live: true,
+    auto: true,
+  };
+
+  beforeEach(() => resetStore(createSeedState()));
+
+  const renderScreen = async () =>
+    mount(
+      <NavigationProvider>
+        <LocalityScreen />
+      </NavigationProvider>,
+    );
+
+  test('"Use my current location" saves the neighbourhood found from the phone', async () => {
+    const meId = getState().currentUserId;
+    const calls = mockApi({
+      'GET /localities': { localities: [] },
+      'GET /localities/city': { city: { city: 'Lucknow', state: 'Uttar Pradesh', area: 'Telibagh' } },
+      'PUT /auth/profile': ({ body }) => ({ _id: meId, fullName: 'Me', ...body, localityId: TELIBAGH.id, locality: TELIBAGH }),
+    });
+    const tree = await renderScreen();
+    await pressLabel(tree, 'Use my current location');
+    await settle();
+    const save = calls.find((c) => c.method === 'PUT' && c.path === '/auth/profile');
+    expect(save.body).toEqual({ city: 'Lucknow', state: 'Uttar Pradesh', area: 'Telibagh' });
+    expect(textOf(tree)).toContain('Area set to Telibagh, Lucknow');
+    const me = getState().users.find((u) => u.id === meId);
+    expect(me.localityId).toBe(TELIBAGH.id);
+    expect(getState().localities.find((l) => l.id === TELIBAGH.id)?.name).toBe('Telibagh');
+  });
+
+  test('location switched off: nothing is saved and the user is told why', async () => {
+    Geolocation.getCurrentPosition.mockImplementation((success, error) => error({ code: 2, message: 'unavailable' }));
+    jest.spyOn(Linking, 'sendIntent').mockResolvedValue();
+    jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    const calls = mockApi({ 'GET /localities': { localities: [] } });
+    const tree = await renderScreen();
+    await pressLabel(tree, 'Use my current location');
+    await settle();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    expect(textOf(tree)).toMatch(/location is switched off/);
   });
 });
