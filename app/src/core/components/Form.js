@@ -27,7 +27,7 @@ const FieldShell = ({ label, required, error, helper, children }) => (
 );
 
 export const FormField = ({ label, required, error, helper, multiline, prefix, style, onFocus, onBlur, ...inputProps }) => {
-  // White field with a sand border that turns orange while focused.
+  // White field with a sand border that turns navy while focused.
   const [focused, setFocused] = useState(false);
   return (
     <FieldShell label={label} required={required} error={error} helper={helper}>

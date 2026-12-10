@@ -69,7 +69,7 @@ export const formatDay = (timestamp, now = Date.now()) => {
   return formatDayDate(timestamp);
 };
 
-// "Today · 6:30 PM", the orange date line on game and event cards.
+// "Today · 6:30 PM", the navy date line on game and event cards.
 export const formatWhen = (timestamp, now = Date.now()) => `${formatDay(timestamp, now)} · ${formatTime(timestamp)}`;
 
 export const formatTimeRange = (start, end) => `${formatTime(start)} – ${formatTime(end)}`;

@@ -44,7 +44,7 @@ export const Screen = ({ header, footer, dock, fab, children, scroll = true, con
 };
 
 // The design's page header: a bold, left-aligned title with a quiet subtitle
-// on the page background. Pushed screens add a small orange "‹ Parent"
+// on the page background. Pushed screens add a small navy "‹ Parent"
 // breadcrumb above the title, which is also the back button.
 export const AppHeader = ({ title, subtitle, right, onBack, showBack, backLabel }) => {
   const nav = useNav();

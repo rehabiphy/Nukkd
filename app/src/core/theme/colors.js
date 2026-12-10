@@ -1,16 +1,17 @@
-// Nukkd colour system, taken from the "Complete App Design" boards: a warm
-// cream canvas, white cards with soft sand borders and a single burnt-orange
-// accent. Every screen reads from here so the palette changes in one place.
+// Nukkd colour system: a warm cream canvas, white cards with soft sand borders
+// and a single navy accent taken from the logo (its orange dot is kept as
+// `brandAccent` for small logo-style touches). Every screen reads from here so
+// the palette changes in one place.
 //
 // `colors` and `moduleColors` are *live* objects: applyTheme() (see ./engine)
 // rewrites their values in place when the user switches between light and
 // dark, then the screens remount and read the new values.
 
 export const palette = {
-  orange: '#E8590C',
-  orangeDeep: '#C2410C',
-  rust: '#A63D06',
-  peach: '#FFE8D6',
+  navy: '#163472',
+  navyDeep: '#0B255A',
+  navySky: '#E3E9F5',
+  logoOrange: '#FD6802',
   cream: '#FFF8F1',
   sand: '#EADFD3',
   ink: '#1E1A17',
@@ -19,19 +20,22 @@ export const palette = {
 };
 
 export const lightColors = {
-  // Brand fill for buttons, active chips and the active tab. This is the exact
-  // orange from the design; white labels on it reach 3.6:1 (see theme.test.js).
-  primary: palette.orange,
-  primaryDark: palette.orangeDeep,
-  // Orange used as *text* (links, breadcrumbs, prices, dates). Darker than
-  // the fill so it stays readable on cream, white and peach.
-  primaryLight: palette.rust,
-  primaryText: palette.rust,
-  primaryTint: palette.peach,
-  primaryBorder: '#F6C9A6',
+  // Brand fill for buttons, active chips and the active tab: the logo navy.
+  primary: palette.navy,
+  primaryDark: palette.navyDeep,
+  // Navy used as *text* (links, breadcrumbs, prices, dates).
+  primaryLight: palette.navy,
+  primaryText: palette.navy,
+  primaryTint: palette.navySky,
+  primaryBorder: '#B9C6E0',
   onPrimary: palette.white,
-  onPrimaryMuted: '#FFE3CF',
-  accent: palette.orange,
+  onPrimaryMuted: '#C9D3E8',
+  accent: palette.navy,
+  // The logo's own navy and orange, for the splash brand screen. The same in
+  // light and dark: the splash is a fixed brand moment, not a themed page.
+  brand: palette.navy,
+  brandAccent: palette.logoOrange,
+  onBrandMuted: '#C9D3E8',
   // Always white: text and icons drawn on saturated fills and photos.
   white: palette.white,
 
@@ -79,17 +83,20 @@ export const lightColors = {
 };
 
 export const darkColors = {
-  // The design is light-only; dark keeps the same orange on warm cocoa
-  // surfaces, which the design itself uses for its dark screens.
-  primary: palette.orange,
-  primaryDark: palette.orangeDeep,
-  primaryLight: '#FFA26B',
-  primaryText: '#FFA26B',
-  primaryTint: '#3D2416',
-  primaryBorder: '#5A3420',
+  // Dark mode: the logo navy would vanish on the cocoa surfaces, so fills use
+  // a brighter navy blue and text a light sky blue from the same family.
+  primary: '#2D52A8',
+  primaryDark: palette.navy,
+  primaryLight: '#9DB4E8',
+  primaryText: '#9DB4E8',
+  primaryTint: '#1B2540',
+  primaryBorder: '#2C3B63',
   onPrimary: palette.white,
-  onPrimaryMuted: '#FFE3CF',
-  accent: '#FF8A3D',
+  onPrimaryMuted: '#C9D3E8',
+  accent: '#7F9BDB',
+  brand: palette.navy,
+  brandAccent: palette.logoOrange,
+  onBrandMuted: '#C9D3E8',
   white: palette.white,
 
   background: '#1A1613',
@@ -132,7 +139,7 @@ export const darkColors = {
 };
 
 // The design uses one accent everywhere, so every module shares the brand
-// orange. The per-module keys stay so icons and tiles keep a single source.
+// navy. The per-module keys stay so icons and tiles keep a single source.
 const brandModule = (color, tint) => ({
   buysell: { color, tint },
   shops: { color, tint },

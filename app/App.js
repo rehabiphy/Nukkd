@@ -200,11 +200,11 @@ function AppContent() {
     [userData, signedIn, logout],
   );
 
-  // The splash is a full orange brand screen; everything else sits on the
-  // cream page colour, with the tab bar's white strip at the bottom in-app.
+  // The splash is a full navy brand screen (the logo's colour); everything else
+  // sits on the cream page colour, with the tab bar's white strip at the bottom in-app.
   const isBrandScreen = currentScreen === 'splash';
-  const topColor = isBrandScreen ? colors.primary : colors.background;
-  const bottomColor = isBrandScreen ? colors.primary : inApp ? colors.surface : colors.background;
+  const topColor = isBrandScreen ? colors.brand : colors.background;
+  const bottomColor = isBrandScreen ? colors.brand : inApp ? colors.surface : colors.background;
 
   return (
     <View style={[styles.container, { backgroundColor: topColor }]}>

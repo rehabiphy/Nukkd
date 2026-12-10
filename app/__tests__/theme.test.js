@@ -68,11 +68,9 @@ describe.each([
     expect(contrast(palette[fg], palette[bg])).toBeGreaterThanOrEqual(4.5);
   });
 
-  // The design's brand orange (#E8590C) carries white button labels at about
-  // 3.6:1: enough for bold UI text and icons (3:1), short of 4.5:1 for body
-  // text. Swap primary to #C94A08 if full AA on button labels is required.
-  test('onPrimary on primary meets the 3:1 bold UI text minimum', () => {
-    expect(contrast(palette.onPrimary, palette.primary)).toBeGreaterThanOrEqual(3);
+  // The navy fills carry white button labels at full AA for body text.
+  test('onPrimary on primary meets WCAG AA', () => {
+    expect(contrast(palette.onPrimary, palette.primary)).toBeGreaterThanOrEqual(4.5);
   });
 
   test('defines every token the other palette defines', () => {

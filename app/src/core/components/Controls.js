@@ -278,7 +278,7 @@ export const LocationSelector = ({ light }) => {
 
 const SAVE_NOUNS = { listing: 'listing', shop: 'shop', post: 'post', activity: 'activity', profile: 'profile' };
 
-// `variant`: "icon" (plain bookmark), "button" (the peach "Save" button next
+// `variant`: "icon" (plain bookmark), "button" (the light navy "Save" button next
 // to a primary action) or `floating` (white circle on a photo).
 export const SaveButton = ({ kind, targetId, floating, variant = 'icon', size = 20, style }) => {
   const state = useAppState();

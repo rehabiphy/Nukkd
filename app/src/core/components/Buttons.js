@@ -7,7 +7,7 @@ const TONES = themed(() => ({
   danger: { bg: colors.dangerFill, fg: colors.white },
 }));
 
-// Full-width orange action. `size="sm"` is the compact pill used inside
+// Full-width navy action. `size="sm"` is the compact pill used inside
 // cards ("Join", "Unblock").
 export const PrimaryButton = ({ label, onPress, disabled, loading, icon: Icon, tone = 'primary', size, style, accessibilityLabel }) => {
   const palette = TONES[tone] || TONES.primary;
@@ -37,7 +37,7 @@ export const PrimaryButton = ({ label, onPress, disabled, loading, icon: Icon, t
 };
 
 const SECONDARY = themed(() => ({
-  // Peach fill with orange text: "Group chat", "Interested", "Save".
+  // Light navy fill with navy text: "Group chat", "Interested", "Save".
   tint: {
     primary: { bg: colors.primaryTint, fg: colors.primaryText, border: colors.primaryTint },
     danger: { bg: colors.dangerTint, fg: colors.danger, border: colors.dangerTint },

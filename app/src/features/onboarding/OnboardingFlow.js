@@ -42,6 +42,47 @@ const IndiaFlag = () => (
   </View>
 );
 
+const LOGO = require('../../assets/logo.png');
+
+// The splash: the app logo pulsing (fading and breathing) on the logo's navy.
+// logo.png has opaque black corners outside its white rounded square, so the
+// image is clipped with a slightly larger radius to hide them.
+const BrandSplash = () => {
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 650, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  const logoStyle = {
+    opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.45] }),
+    transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.92] }) }],
+  };
+
+  return (
+    <View style={styles.splashContainer}>
+      <View style={styles.splashLogoWrapper}>
+        <Animated.View style={[styles.splashLogoClip, logoStyle]}>
+          <Image source={LOGO} style={styles.splashLogo} accessibilityLabel="Nukkd logo" />
+        </Animated.View>
+        <View style={styles.splashWordmark}>
+          <NukkdLogo size={44} color={colors.white} />
+        </View>
+        <Text style={styles.splashSubtitle}>Your Area. Your People.</Text>
+      </View>
+      <View style={styles.splashFooter}>
+        <ActivityIndicator color={colors.brandAccent} />
+      </View>
+    </View>
+  );
+};
 
 export const SplashWelcome = ({
   currentScreen,
@@ -336,18 +377,8 @@ export const SplashWelcome = ({
           { opacity: screenFade, transform: [{ translateY: screenFade.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] },
         ]}
       >
-      {/* 1. SPLASH: orange brand screen while the session is checked. */}
-      {currentScreen === 'splash' && (
-        <View style={styles.splashContainer}>
-          <View style={styles.splashLogoWrapper}>
-            <NukkdLogo size={52} color={colors.onPrimary} />
-            <Text style={styles.splashSubtitle}>Your Area. Your People.</Text>
-          </View>
-          <View style={styles.splashFooter}>
-            <ActivityIndicator color={colors.onPrimaryMuted} />
-          </View>
-        </View>
-      )}
+      {/* 1. SPLASH: navy brand screen with the pulsing logo while the session is checked. */}
+      {currentScreen === 'splash' && <BrandSplash />}
 
       {/* 2. WELCOME: neighbourhood photo with the wordmark, then the actions. */}
       {currentScreen === 'welcome' && (
@@ -923,7 +954,7 @@ const TopBar = ({ onBack, onSkip }) => (
   </View>
 );
 
-// Full-width orange button. Keeps the `id` the onboarding tests look for.
+// Full-width navy button. Keeps the `id` the onboarding tests look for.
 // `icon` sits before the label; `trailingIcon` after it ("Continue →").
 const MainButton = ({ id, label, onPress, disabled, busy, style, icon: Icon, trailingIcon: TrailingIcon }) => {
   const fg = disabled ? colors.textMuted : colors.onPrimary;
@@ -1376,7 +1407,7 @@ const GoogleMark = () => (
 const styles = createStyles(() => ({
   flex: { flex: 1 },
   mainContainer: { flex: 1, backgroundColor: colors.background },
-  brandContainer: { backgroundColor: colors.primary },
+  brandContainer: { backgroundColor: colors.brand },
   stepContainer: { flex: 1 },
   scrollContent: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl },
   footer: {
@@ -1390,9 +1421,12 @@ const styles = createStyles(() => ({
   },
 
   // Splash
-  splashContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  splashContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
   splashLogoWrapper: { alignItems: 'center' },
-  splashSubtitle: { marginTop: spacing.md, fontSize: 15, fontWeight: '700', color: colors.onPrimaryMuted },
+  splashLogoClip: { width: 120, height: 120, borderRadius: 30, overflow: 'hidden' },
+  splashLogo: { width: 120, height: 120 },
+  splashWordmark: { marginTop: spacing.lg },
+  splashSubtitle: { marginTop: spacing.sm, fontSize: 15, fontWeight: '700', color: colors.onBrandMuted },
   splashFooter: { position: 'absolute', bottom: 56 },
 
   // Welcome

@@ -7,7 +7,7 @@ import { TABS, currentEntry } from './navReducer';
 import { ROUTES, TAB_BAR_ROUTES } from './routes';
 
 // The tab bar: six sections, each an icon over a short label. The active
-// tab's icon sits on a peach pill. Creating things happens from each tab's own
+// tab's icon sits on a light navy pill. Creating things happens from each tab's own
 // header action.
 export const TAB_ITEMS = [
   { id: 'feed', label: 'Feed', icon: Newspaper },
