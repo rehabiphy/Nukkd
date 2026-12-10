@@ -31,7 +31,7 @@ npm test
 ## Deploy (same EC2 instance as the API)
 
 ```bash
-cd ~/Nukkd/admin
+cd ~/NUKKD/admin
 npm ci
 npm run build                                   # writes dist/
 sudo mkdir -p /var/www/nukkd-admin
