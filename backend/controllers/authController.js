@@ -6,6 +6,7 @@ import { verifyGoogleIdToken } from '../services/googleAuthService.js';
 import { CONNECTION_PREFERENCES, DEFAULT_NOTIFICATION_PREFS, PROFILE_VISIBILITY } from '../config/catalog.js';
 import Locality from '../models/Locality.js';
 import { fitLocalityToCity, localityFor } from '../services/localityService.js';
+import { SUSPENDED_MESSAGE } from '../services/userService.js';
 
 // Profile, privacy and settings fields the app's screens use, added to every
 // account response next to the original fields.
@@ -148,6 +149,12 @@ export const loginUser = async (req, res) => {
         });
       }
 
+      if (user.suspendedAt) {
+
+        return res.status(403).json({ message: SUSPENDED_MESSAGE, suspended: true });
+
+      }
+
       res.json({
         _id: user._id,
         fullName: user.fullName,
@@ -189,6 +196,12 @@ export const verifyOtp = async (req, res) => {
     user.otp = undefined;
     user.otpExpires = undefined;
     await user.save();
+
+    if (user.suspendedAt) {
+
+      return res.status(403).json({ message: SUSPENDED_MESSAGE, suspended: true });
+
+    }
 
     res.json({
       _id: user._id,
@@ -275,6 +288,12 @@ export const googleLogin = async (req, res) => {
       });
     }
 
+    if (user.suspendedAt) {
+
+      return res.status(403).json({ message: SUSPENDED_MESSAGE, suspended: true });
+
+    }
+
     res.json({
       _id: user._id,
       fullName: user.fullName,
@@ -344,6 +363,12 @@ export const verifyPhoneOtp = async (req, res) => {
     user.otp = undefined;
     user.otpExpires = undefined;
     await user.save();
+    
+    if (user.suspendedAt) {
+    
+      return res.status(403).json({ message: SUSPENDED_MESSAGE, suspended: true });
+    
+    }
     
     res.json({
       _id: user._id,

@@ -1,6 +1,6 @@
 import { api } from '../../api/apiClient';
 import { matchesQuery } from '../../core/utils/format';
-import { withEntities, withPeople } from '../cache';
+import { inNearbyArea, withEntities, withPeople } from '../cache';
 import { getState, setState } from '../store';
 import { activitiesRepository } from './activitiesRepository';
 import { communityRepository } from './communityRepository';
@@ -213,6 +213,7 @@ const localSearch = (state, q, wants) => {
       ? state.shops.filter(
           (s) =>
             !state.blockedUserIds.includes(s.ownerId) &&
+            inNearbyArea(state, s) &&
             (matchesQuery(q, s.name, s.description) || state.shopProducts.some((p) => p.shopId === s.id && matchesQuery(q, p.name))),
         )
       : [],
@@ -250,7 +251,7 @@ export const searchRepository = {
     if (!q) {
       return emptyResults();
     }
-    const data = await api.get('/search', { q, module });
+    const data = await api.get('/search', { q, module, localityId: getState().selectedLocalityId || undefined });
     setState((s) => {
       let next = withPeople(s, data.meetlocals);
       Object.entries(GROUP_CACHE).forEach(([group, key]) => {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { CircleCheck, Crown, LayoutGrid, LogOut, Newspaper, Plus, Star, UserPlus, Users, UsersRound } from 'lucide-react-native';
+import { CircleCheck, Crown, Flag, LayoutGrid, LogOut, Newspaper, Plus, Star, UserPlus, Users, UsersRound } from 'lucide-react-native';
 import {
   AppHeader,
   AvatarStack,
@@ -19,11 +19,13 @@ import {
   NotFoundGate,
   PostCard,
   PrimaryButton,
+  ReportDialog,
   Screen,
   SecondaryButton,
   SectionHeading,
   SelectField,
   StatusPill,
+  TextButton,
   UserRow,
   useAction,
   useRemote,
@@ -55,7 +57,7 @@ export const GroupsScreen = ({ route }) => {
   const me = profileRepository.me(state);
   const interestIds = interestId ? [interestId] : sharedOnly ? me?.interests || [] : [];
   const groups = communityRepository.groups(state, { query, interestIds, mineOnly });
-  const remote = useRemote(() => communityRepository.loadGroups({ query, interestIds, mineOnly }), [query, interestIds.join(','), mineOnly], {
+  const remote = useRemote(() => communityRepository.loadGroups({ query, interestIds, mineOnly }), [query, interestIds.join(','), mineOnly, state.selectedLocalityId], {
     cached: state.groups.length > 0,
   });
   const interestChips = INTERESTS.filter((i) => state.groups.some((g) => g.interestId === i.id)).map((i) => ({ ...i, icon: iconFor('interest', i.id) }));
@@ -124,6 +126,7 @@ export const GroupDetailsScreen = ({ route }) => {
   const state = useAppState();
   const { run, pending } = useAction();
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const group = communityRepository.getGroup(state, route.groupId);
   const remote = useRemote(() => communityRepository.loadGroup(route.groupId), [route.groupId], {
@@ -189,6 +192,7 @@ export const GroupDetailsScreen = ({ route }) => {
           <AvatarStack users={memberUsers} max={6} size={30} />
           <Text style={styles.link}>See members ›</Text>
         </TouchableOpacity>
+        {admin ? null : <TextButton label="Report group" icon={Flag} tone="danger" onPress={() => setReportOpen(true)} />}
       </View>
 
       <SectionHeading title="Group posts" icon={Newspaper} />
@@ -207,6 +211,7 @@ export const GroupDetailsScreen = ({ route }) => {
         </View>
       )}
 
+      <ReportDialog visible={reportOpen} targetType="group" targetId={group.id} onClose={() => setReportOpen(false)} />
       <ConfirmDialog
         visible={leaveOpen}
         title={`Leave ${group.name}?`}

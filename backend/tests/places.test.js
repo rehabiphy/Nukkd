@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { cityAt, cityFromComponents, placeDetails, placeFromGeocode, searchCities, searchPlaces } from '../services/placesService.js';
+import { areaCenter, cityAt, cityFromComponents, placeDetails, placeFromGeocode, searchCities, searchPlaces } from '../services/placesService.js';
 
 const env = { GOOGLE_MAPS_API_KEY: 'test-key' };
 
@@ -190,5 +190,28 @@ describe('venue search', () => {
     const google = fakeFetch({ status: 'OK' });
     await rejects(placeDetails('../etc', {}, { env, fetchImpl: google.fetchImpl }), 400);
     assert.equal(google.urls.length, 0);
+  });
+});
+
+describe('where an area is', () => {
+  test('geocodes the area within its city and state, in India', async () => {
+    const google = fakeFetch({ status: 'OK', results: [{ geometry: { location: { lat: 26.79, lng: 80.94 } } }] });
+    const center = await areaCenter({ area: 'Telibagh', city: 'Lucknow', state: 'Uttar Pradesh' }, { env, fetchImpl: google.fetchImpl });
+    assert.deepEqual(center, { lat: 26.79, lng: 80.94 });
+    assert.equal(google.urls[0].searchParams.get('address'), 'Telibagh, Lucknow, Uttar Pradesh, India');
+    assert.equal(google.urls[0].searchParams.get('components'), 'country:IN');
+  });
+
+  test('a whole city, or a state named like it, is not repeated', async () => {
+    const google = fakeFetch({ status: 'OK', results: [{ geometry: { location: { lat: 28.6, lng: 77.2 } } }] });
+    await areaCenter({ area: '', city: 'Delhi', state: 'delhi' }, { env, fetchImpl: google.fetchImpl });
+    assert.equal(google.urls[0].searchParams.get('address'), 'Delhi, India');
+  });
+
+  test('nothing found is null, and no city asks Google nothing', async () => {
+    const google = fakeFetch({ status: 'ZERO_RESULTS', results: [] });
+    assert.equal(await areaCenter({ area: 'Nowhere', city: 'Lucknow' }, { env, fetchImpl: google.fetchImpl }), null);
+    assert.equal(await areaCenter({ area: 'Telibagh' }, { env, fetchImpl: google.fetchImpl }), null);
+    assert.equal(google.urls.length, 1);
   });
 });

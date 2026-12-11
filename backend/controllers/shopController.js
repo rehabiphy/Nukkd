@@ -9,7 +9,7 @@ import { notify } from '../services/notificationService.js';
 import { attachUsers, excludedUserIds } from '../services/userService.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 import { flag, pageOf, pagination, textMatch } from '../utils/query.js';
-import { homeLocalityId, localityFilter } from '../services/localityService.js';
+import { browseArea, homeLocalityId } from '../services/localityService.js';
 import { isOpenAt, normaliseWeeklyHours, weeklyHoursOf } from '../utils/hours.js';
 import { localParts } from '../utils/time.js';
 
@@ -107,19 +107,19 @@ const shopFields = async (body, user) => {
   return fields;
 };
 
-// @desc    Shops browse
+// @desc    Shops browse, within 15 km of localityId or of your own area (see browseArea)
 // @route   GET /api/shops?q&category&openNow&verified&sort&localityId&ownerId&page&limit
 // @access  Public
 export const getShops = async (req, res) => {
-  const { q, category, localityId, ownerId } = req.query;
+  const { q, category, ownerId } = req.query;
   const excluded = await excludedUserIds(req.user);
   const filter = {
     ...(excluded.length ? { ownerId: { $nin: excluded } } : {}),
     ...textMatch(q, ['name', 'description']),
   };
   if (category) filter.category = category;
-  // A locality's list covers its whole city.
-  if (localityId) filter.localityId = await localityFilter(localityId);
+  const area = await browseArea(req, { ofOne: !!ownerId });
+  Object.assign(filter, area.filter);
   if (ownerId) filter.ownerId = excluded.includes(String(ownerId)) ? null : ownerId;
   if (flag(req.query.verified)) filter.verification = 'verified';
 
@@ -142,7 +142,7 @@ export const getShops = async (req, res) => {
     newest: (a, b) => b.createdAt - a.createdAt,
   };
   shops.sort(sorters[sort]);
-  res.json(pageOf(shops, pagination(req.query)));
+  res.json({ ...pageOf(shops, pagination(req.query)), ...area.response });
 };
 
 // @desc    The signed-in user's shop, or null (My shop)

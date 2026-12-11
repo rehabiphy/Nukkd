@@ -126,7 +126,7 @@ describe('Buy/Sell', () => {
   test('loading sends the filters the server understands', async () => {
     const calls = mockApi({ 'GET /listings': { items: [], total: 0, page: 1, hasMore: false } });
     await listingsRepository.load({ category: 'electronics', conditions: ['new', 'good'], query: '', negotiableOnly: true });
-    expect(calls[0].params).toEqual({ category: 'electronics', conditions: 'new,good', negotiable: true, limit: 50 });
+    expect(calls[0].params).toEqual({ category: 'electronics', conditions: 'new,good', negotiable: true, localityId: 'loc_andheri_w', limit: 50 });
   });
 
   test('sold listings are hidden from browse but kept in My listings', async () => {
@@ -336,6 +336,201 @@ describe('Community', () => {
   });
 });
 
+describe('Feed reach', () => {
+  const farPost = {
+    id: 'p_far',
+    authorId: 'u_far',
+    type: 'tip',
+    text: 'Avoid the Telibagh route today',
+    localityId: 'loc_lucknow_telibagh',
+    createdAt: Date.now(),
+    likeCount: 0,
+    commentCount: 0,
+  };
+
+  test('the Feed asks for the selected area and keeps to the areas the server says are nearby', async () => {
+    const calls = mockApi({ 'GET /posts': { items: [], total: 0, localityIds: ['loc_andheri_w', 'loc_versova'] } });
+    await communityRepository.load({});
+    expect(calls[0].params).toMatchObject({ localityId: 'loc_andheri_w' });
+    expect(getState().nearbyLocalityIds).toEqual(['loc_andheri_w', 'loc_versova']);
+    const areas = new Set(communityRepository.feed(getState()).map((p) => p.localityId));
+    expect([...areas].sort()).toEqual(['loc_andheri_w', 'loc_versova']);
+  });
+
+  test('a post from far away, seen on a profile, stays out of the Feed but shows on the profile', async () => {
+    mockApi({
+      'GET /posts': ({ params }) =>
+        params.authorId ? { items: [farPost], total: 1 } : { items: [], total: 0, localityIds: ['loc_andheri_w'] },
+    });
+    await communityRepository.load({});
+    const profileCall = await communityRepository.load({ authorId: 'u_far' });
+    expect(profileCall.items).toHaveLength(1);
+    expect(communityRepository.feed(getState()).map((p) => p.id)).not.toContain('p_far');
+    expect(communityRepository.feed(getState(), { authorId: 'u_far' }).map((p) => p.id)).toEqual(['p_far']);
+  });
+
+  test('a profile or group load does not send the area or change the Feed', async () => {
+    setState((s) => ({ ...s, nearbyLocalityIds: ['loc_andheri_w'] }));
+    const calls = mockApi({ 'GET /posts': { items: [], total: 0 } });
+    await communityRepository.load({ groupId: 'g_1' });
+    expect(calls[0].params.localityId).toBeUndefined();
+    expect(getState().nearbyLocalityIds).toEqual(['loc_andheri_w']);
+  });
+
+  test('changing area narrows the Feed to it until it reloads, and is undone if refused', async () => {
+    setState((s) => ({ ...s, nearbyLocalityIds: ['loc_andheri_w', 'loc_versova'] }));
+    mockApi({ 'PUT /localities/mine': {} });
+    await profileRepository.setSelectedLocality('loc_juhu');
+    expect(getState().nearbyLocalityIds).toEqual(['loc_juhu']);
+
+    mockApi({ 'PUT /localities/mine': () => { throw serverError(400, 'Nukkd is not live in Powai yet'); } });
+    await expect(profileRepository.setSelectedLocality('loc_powai')).rejects.toThrow();
+    expect(getState().nearbyLocalityIds).toEqual(['loc_juhu']);
+  });
+
+  test('a new location in Profile moves every list to the new area', async () => {
+    setState((s) => ({ ...s, nearbyLocalityIds: ['loc_andheri_w', 'loc_versova'], discoverIds: ['u_1'], searchResults: { 'all:cycle': {} } }));
+    const telibagh = { id: 'loc_lucknow_telibagh', name: 'Telibagh', city: 'Lucknow', live: true };
+    const calls = mockApi({
+      'PUT /auth/profile': ({ body }) => ({
+        _id: getState().currentUserId,
+        city: body.city,
+        state: body.state,
+        localityId: telibagh.id,
+        locality: telibagh,
+      }),
+      'GET /posts': { items: [], total: 0, localityIds: [telibagh.id, 'loc_lucknow_ashiyana'] },
+      'GET /listings': { items: [], total: 0, localityIds: [telibagh.id, 'loc_lucknow_ashiyana'] },
+    });
+    await profileRepository.update({ city: 'Lucknow', state: 'Uttar Pradesh', area: 'Telibagh' });
+    expect(calls[0].body).toMatchObject({ city: 'Lucknow', area: 'Telibagh' });
+    expect(getState().selectedLocalityId).toBe(telibagh.id);
+    expect(profileRepository.selectedLocality(getState()).name).toBe('Telibagh');
+    // Until the lists reload, nothing from the old area shows.
+    expect(getState().nearbyLocalityIds).toEqual([telibagh.id]);
+    expect(communityRepository.feed(getState())).toEqual([]);
+    expect(listingsRepository.query(getState())).toEqual([]);
+    expect(getState().discoverIds).toEqual([]);
+    expect(getState().searchResults).toEqual({});
+
+    await communityRepository.load({});
+    await listingsRepository.load({});
+    expect(calls.slice(1).map((c) => c.params.localityId)).toEqual([telibagh.id, telibagh.id]);
+    expect(getState().nearbyLocalityIds).toEqual([telibagh.id, 'loc_lucknow_ashiyana']);
+  });
+
+  test('saving other profile fields leaves the area and lists alone', async () => {
+    setState((s) => ({ ...s, nearbyLocalityIds: ['loc_andheri_w', 'loc_versova'], discoverIds: ['u_1'] }));
+    mockApi({ 'PUT /auth/profile': { _id: getState().currentUserId, bio: 'Hello', localityId: 'loc_andheri_w' } });
+    await profileRepository.update({ bio: 'Hello' });
+    expect(getState().selectedLocalityId).toBe('loc_andheri_w');
+    expect(getState().nearbyLocalityIds).toEqual(['loc_andheri_w', 'loc_versova']);
+    expect(getState().discoverIds).toEqual(['u_1']);
+  });
+
+  test('changing area starts Meet and Search afresh, and puts them back if refused', async () => {
+    setState((s) => ({ ...s, discoverIds: ['u_1'], searchResults: { 'all:cycle': { buysell: ['l_1'] } } }));
+    mockApi({ 'PUT /localities/mine': () => { throw serverError(400, 'Nukkd is not live in Powai yet'); } });
+    await expect(profileRepository.setSelectedLocality('loc_powai')).rejects.toThrow();
+    expect(getState().discoverIds).toEqual(['u_1']);
+    expect(getState().searchResults).toEqual({ 'all:cycle': { buysell: ['l_1'] } });
+
+    mockApi({ 'PUT /localities/mine': {} });
+    await profileRepository.setSelectedLocality('loc_juhu');
+    expect(getState().discoverIds).toEqual([]);
+    expect(getState().searchResults).toEqual({});
+  });
+});
+
+describe('Reports', () => {
+  test('anything can be reported, groups and adult content included', async () => {
+    const calls = mockApi({ 'POST /reports': { id: 'r_1', message: 'Thanks. Our team will review this report.' } });
+    await moderationRepository.report({ targetType: 'group', targetId: 'g_1', reason: 'adult', details: ' Explicit cover photo ' });
+    expect(calls[0].body).toEqual({ targetType: 'group', targetId: 'g_1', reason: 'adult', details: 'Explicit cover photo' });
+    expect(catalog.REPORT_REASONS.map((r) => r.id)).toEqual(['adult', 'spam', 'inappropriate', 'harassment', 'scam', 'prohibited', 'other']);
+  });
+});
+
+describe('Activities, Shops and Reuse reach', () => {
+  const far = { localityId: 'loc_lucknow_telibagh', createdAt: Date.now() };
+  const farActivity = {
+    ...far,
+    id: 'a_far',
+    organiserId: 'u_far',
+    title: 'Cricket at Telibagh',
+    category: 'cricket',
+    visibility: 'public',
+    startAt: Date.now() + 3600e3,
+    endAt: Date.now() + 7200e3,
+    fee: 0,
+    capacity: 10,
+  };
+  const farListing = { ...far, id: 'l_far', sellerId: 'u_far', title: 'Cycle', category: 'sports', status: 'active', price: 500 };
+  const farShop = { ...far, id: 's_far', ownerId: 'u_far', name: 'Telibagh Stores', category: 'grocery' };
+  const nearby = ['loc_andheri_w', 'loc_versova'];
+
+  test.each([
+    ['activities', '/activities', () => activitiesRepository.load({}), (s) => activitiesRepository.query(s), farActivity],
+    ['listings', '/listings', () => listingsRepository.load({}), (s) => listingsRepository.query(s), farListing],
+    ['shops', '/shops', () => shopsRepository.load({}), (s) => shopsRepository.query(s), farShop],
+  ])('browsing %s asks for the selected area and keeps far-away items out', async (key, path, load, browse, item) => {
+    const calls = mockApi({ [`GET ${path}`]: { items: [], total: 0, localityIds: nearby } });
+    setState((s) => ({ ...s, [key]: [...s[key], item] }));
+    await load();
+    expect(calls[0].params).toMatchObject({ localityId: 'loc_andheri_w' });
+    expect(getState().nearbyLocalityIds).toEqual(nearby);
+    const shown = browse(getState());
+    expect(shown.map((x) => x.id)).not.toContain(item.id);
+    expect(shown.every((x) => nearby.includes(x.localityId))).toBe(true);
+  });
+
+  test('a person\'s own games, listings and shop load from anywhere and show on their profile', async () => {
+    setState((s) => ({ ...s, nearbyLocalityIds: nearby }));
+    const calls = mockApi({
+      'GET /activities': { items: [farActivity], total: 1 },
+      'GET /listings': { items: [farListing], total: 1 },
+      'GET /shops': { items: [farShop], total: 1 },
+    });
+    await activitiesRepository.load({ organiserId: 'u_far' });
+    await listingsRepository.load({ sellerId: 'u_far' });
+    await shopsRepository.load({ ownerId: 'u_far' });
+    expect(calls.map((c) => c.params.localityId)).toEqual([undefined, undefined, undefined]);
+    expect(getState().nearbyLocalityIds).toEqual(nearby);
+    expect(activitiesRepository.query(getState(), { organiserId: 'u_far' }).map((a) => a.id)).toEqual(['a_far']);
+    expect(listingsRepository.bySeller(getState(), 'u_far').map((l) => l.id)).toEqual(['l_far']);
+    expect(activitiesRepository.query(getState()).map((a) => a.id)).not.toContain('a_far');
+  });
+
+  test('browsing groups keeps to the nearby areas; my groups show wherever they are', async () => {
+    const farGroup = { ...far, id: 'g_far', name: 'Telibagh Runners', interestId: 'running', isMember: true, memberCount: 4 };
+    const calls = mockApi({
+      'GET /groups': ({ params }) => (params.mine ? { items: [farGroup], total: 1 } : { items: [], total: 0, localityIds: nearby }),
+    });
+    await communityRepository.loadGroups({});
+    await communityRepository.loadGroups({ mineOnly: true });
+    expect(calls[0].params).toMatchObject({ localityId: 'loc_andheri_w' });
+    expect(calls[1].params.localityId).toBeUndefined();
+    expect(getState().nearbyLocalityIds).toEqual(nearby);
+    expect(communityRepository.groups(getState()).map((g) => g.id)).not.toContain('g_far');
+    expect(communityRepository.groups(getState()).every((g) => nearby.includes(g.localityId))).toBe(true);
+    expect(communityRepository.groups(getState(), { mineOnly: true }).map((g) => g.id)).toContain('g_far');
+  });
+
+  test('a new group takes its area from the server, not the app', async () => {
+    const calls = mockApi({ 'POST /groups': ({ body }) => ({ ...body, id: 'g_new', localityId: 'loc_andheri_w', isMember: true, memberCount: 1 }) });
+    await communityRepository.createGroup({ name: 'Runners', description: 'Morning runs.', interestId: 'running' });
+    expect(calls[0].body.localityId).toBeUndefined();
+  });
+
+  test('search asks for the selected area, and on-device shop matches keep to it', async () => {
+    setState((s) => ({ ...s, nearbyLocalityIds: nearby, shops: [...s.shops, farShop] }));
+    expect(searchRepository.search(getState(), { query: 'Telibagh' }).shops).toEqual([]);
+    const calls = mockApi({ 'GET /search': { buysell: [], shops: [], community: [], activities: [], meetlocals: [], total: 0 } });
+    await searchRepository.load({ query: 'Telibagh' });
+    expect(calls[0].params).toMatchObject({ q: 'Telibagh', localityId: 'loc_andheri_w' });
+  });
+});
+
 describe('Activities', () => {
   test('RSVP and cancel follow the server', async () => {
     const a1 = activitiesRepository.getById(getState(), 'a_1');
@@ -541,7 +736,7 @@ describe('Global search', () => {
       'GET /search': { buysell: [l4], shops: [], community: [], activities: [], meetlocals: [{ id: 'u_new', displayName: 'Nikhil', interests: [] }] },
     });
     await searchRepository.load({ query: ' Cycle ', module: 'all' });
-    expect(calls[0].params).toEqual({ q: 'Cycle', module: 'all' });
+    expect(calls[0].params).toEqual({ q: 'Cycle', module: 'all', localityId: 'loc_andheri_w' });
     const results = searchRepository.search(getState(), { query: 'cycle', module: 'all' });
     expect(results.buysell.map((l) => l.id)).toEqual(['l_4']);
     expect(results.meetlocals.map((u) => u.displayName)).toEqual(['Nikhil']);

@@ -43,7 +43,7 @@ export const MarketScreen = () => {
   const [category, setCategory] = useState(null);
   const listings = listingsRepository.query(state, { category });
   const paged = usePaged(listings, 8);
-  const remote = useRemote(() => listingsRepository.load({ category }), [category], { cached: listings.length > 0 });
+  const remote = useRemote(() => listingsRepository.load({ category }), [category, state.selectedLocalityId], { cached: listings.length > 0 });
 
   return (
     <Screen
@@ -200,7 +200,7 @@ export const ListingResultsScreen = ({ route }) => {
   const paged = usePaged(results, 8);
   const remote = useRemote(
     () => listingsRepository.load({ query, category, sort, ...filters }),
-    [query, category, sort, JSON.stringify(filters)],
+    [query, category, sort, JSON.stringify(filters), state.selectedLocalityId],
     { cached: state.listings.length > 0 },
   );
   const hasCriteria = !!query || !!category || countFilters(filters) > 0;

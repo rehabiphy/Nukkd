@@ -121,7 +121,9 @@ export const CONNECTION_PREFERENCES = [
   { id: 'closed', label: 'Not accepting requests' },
 ];
 
+// Ids match the server's REPORT_REASONS (backend/config/catalog.js).
 export const REPORT_REASONS = [
+  { id: 'adult', label: 'Adult or sexual content' },
   { id: 'spam', label: 'Spam or misleading' },
   { id: 'inappropriate', label: 'Inappropriate or offensive' },
   { id: 'harassment', label: 'Harassment or bullying' },

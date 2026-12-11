@@ -5,7 +5,7 @@ import { storeImages } from '../services/imageService.js';
 import { attachUsers, excludedUserIds } from '../services/userService.js';
 import { badRequest, forbidden, notFound } from '../utils/httpError.js';
 import { flag, list, paged, pagination, textMatch, toNumber } from '../utils/query.js';
-import { homeLocalityId, localityFilter } from '../services/localityService.js';
+import { browseArea, homeLocalityId } from '../services/localityService.js';
 
 const SORTS = {
   newest: { createdAt: -1 },
@@ -48,11 +48,12 @@ const listingFields = async (body, user) => {
   return fields;
 };
 
-// @desc    Market browse: active and reserved listings, newest first by default
+// @desc    Market browse: active and reserved listings, newest first by
+//          default, within 15 km of localityId or of your own area (see browseArea)
 // @route   GET /api/listings?q&category&conditions&minPrice&maxPrice&negotiable&sort&localityId&sellerId&page&limit
 // @access  Public
 export const getListings = async (req, res) => {
-  const { q, category, localityId, sellerId, sort } = req.query;
+  const { q, category, sellerId, sort } = req.query;
   const excluded = await excludedUserIds(req.user);
   const filter = {
     status: { $in: ['active', 'reserved'] },
@@ -60,8 +61,8 @@ export const getListings = async (req, res) => {
     ...textMatch(q, ['title', 'description', 'subcategory']),
   };
   if (category) filter.category = category;
-  // A locality's list covers its whole city.
-  if (localityId) filter.localityId = await localityFilter(localityId);
+  const area = await browseArea(req, { ofOne: !!sellerId });
+  Object.assign(filter, area.filter);
   if (sellerId) filter.sellerId = excluded.includes(String(sellerId)) ? null : sellerId;
   const conditions = list(req.query.conditions);
   if (conditions.length) filter.condition = { $in: conditions };
@@ -81,7 +82,7 @@ export const getListings = async (req, res) => {
     Listing.find(filter).sort(order).skip(page.skip).limit(page.limit),
     Listing.countDocuments(filter),
   ]);
-  res.json(paged(await withSeller(docs), total, page));
+  res.json({ ...paged(await withSeller(docs), total, page), ...area.response });
 };
 
 // @desc    The signed-in user's listings in every status (My listings)

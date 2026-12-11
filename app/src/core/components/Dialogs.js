@@ -250,6 +250,7 @@ const REPORT_NOUNS = {
   post: 'post',
   comment: 'comment',
   activity: 'activity',
+  group: 'group',
   user: 'profile',
   conversation: 'conversation',
 };

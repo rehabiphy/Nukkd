@@ -109,7 +109,10 @@ export const FeedScreen = ({ route }) => {
   const types = FEED_FILTERS.find((f) => f.id === filter)?.types || null;
   const posts = communityRepository.feed(state, { types });
   const paged = usePaged(posts, 6);
-  const remote = useRemote(() => communityRepository.load({ types }), [filter], { cached: posts.length > 0 });
+  // Reloads when the area changes: the Feed is that area and 15 km around it.
+  const remote = useRemote(() => communityRepository.load({ types }), [filter, state.selectedLocalityId], {
+    cached: posts.length > 0,
+  });
 
   return (
     <Screen header={<FeedHeader />}>

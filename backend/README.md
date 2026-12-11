@@ -9,6 +9,7 @@ Notifications, Saved, Search and Reports.
 ```bash
 npm install
 npm run seed   # adds the pilot localities; safe to run again
+npm run fix:feed-areas   # once: puts localities on the map for the 15 km Feed (dry run; add -- --apply)
 npm run dev    # or: npm start
 ```
 
@@ -49,7 +50,7 @@ routes/              URL -> controller, one file per module
 middleware/          protect / optionalAuth, error handling
 services/            users and blocking, notifications, image uploads (ImageKit)
 utils/               query parsing, errors, time zone helpers, token, email
-scripts/             seedLocalities.js
+scripts/             seedLocalities.js, fixFeedAreas.js
 ```
 
 ## Conventions

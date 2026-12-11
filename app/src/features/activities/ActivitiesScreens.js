@@ -85,7 +85,7 @@ export const PlayScreen = () => {
   const [filter, setFilter] = useState('all');
   const games = activitiesRepository.query(state, playQuery(filter));
   const paged = usePaged(games, 5);
-  const remote = useRemote(() => activitiesRepository.load(playQuery(filter)), [filter], { cached: games.length > 0 });
+  const remote = useRemote(() => activitiesRepository.load(playQuery(filter)), [filter, state.selectedLocalityId], { cached: games.length > 0 });
   const mine = activitiesRepository.mine(state);
   const myGames = [...mine.hosting, ...mine.attending].filter((a) => isGameCategory(a.category) && a.endAt >= Date.now());
   const myGroups = communityRepository.groups(state, { mineOnly: true });
@@ -175,7 +175,7 @@ export const EventsScreen = () => {
   const [filter, setFilter] = useState('all');
   const events = activitiesRepository.query(state, eventQuery(filter));
   const paged = usePaged(events, 5);
-  const remote = useRemote(() => activitiesRepository.load(eventQuery(filter)), [filter], { cached: events.length > 0 });
+  const remote = useRemote(() => activitiesRepository.load(eventQuery(filter)), [filter, state.selectedLocalityId], { cached: events.length > 0 });
 
   return (
     <Screen
@@ -234,7 +234,7 @@ export const ActivityResultsScreen = ({ route }) => {
 
   const results = activitiesRepository.query(state, { query, category, when, freeOnly });
   const paged = usePaged(results, 8);
-  const remote = useRemote(() => activitiesRepository.load({ query, category, when, freeOnly }), [query, category, when, freeOnly], {
+  const remote = useRemote(() => activitiesRepository.load({ query, category, when, freeOnly }), [query, category, when, freeOnly, state.selectedLocalityId], {
     cached: state.activities.length > 0,
   });
   const hasCriteria = !!query || !!category || when !== 'any' || freeOnly;

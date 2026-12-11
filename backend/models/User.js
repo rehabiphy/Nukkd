@@ -108,6 +108,11 @@ const userSchema = mongoose.Schema(
       default: true,
     },
     blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // ---- Suspension (admin panel) ----
+    // A suspended account cannot sign in or use the API, and everything it
+    // posted is left out of every list (see excludedUserIds).
+    suspendedAt: { type: Date, default: null },
+    suspendedReason: { type: String, trim: true, maxlength: 300, default: '' },
     // Profiles this user hid from their Meet suggestions.
     hiddenProfiles: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     // ---- Settings ----

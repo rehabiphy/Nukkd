@@ -19,6 +19,10 @@ const postSchema = mongoose.Schema(
     groupId: { type: mongoose.Schema.Types.ObjectId, ref: 'Group', default: null, index: true },
     editedAt: { type: Date, default: null },
     moderationStatus: { type: String, enum: MODERATION_STATUSES, default: 'visible' },
+    // Set when an admin removes the post; cleared when it is restored.
+    removedAt: { type: Date, default: null },
+    removedReason: { type: String, trim: true, maxlength: 300, default: '' },
+    removedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
     likedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     pollOptions: {
       type: [{ id: String, label: { type: String, trim: true, maxlength: 40 }, _id: false }],
@@ -36,7 +40,7 @@ const postSchema = mongoose.Schema(
 
 postSchema.index({ moderationStatus: 1, createdAt: -1 });
 // Who liked and who voted are private; responses carry counts instead.
-postSchema.plugin(toClient, { hidden: ['likedBy', 'pollVotes'] });
+postSchema.plugin(toClient, { hidden: ['likedBy', 'pollVotes', 'removedBy'] });
 
 const Post = mongoose.model('Post', postSchema);
 

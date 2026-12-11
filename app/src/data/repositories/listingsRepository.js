@@ -1,7 +1,7 @@
 import { api } from '../../api/apiClient';
 import { matchesQuery } from '../../core/utils/format';
-import { saveEntities, withEntities, withSavedFlag } from '../cache';
-import { setState } from '../store';
+import { inNearbyArea, saveEntities, saveNearbyArea, withEntities, withSavedFlag } from '../cache';
+import { getState, setState } from '../store';
 
 const SORTERS = {
   newest: (a, b) => b.createdAt - a.createdAt,
@@ -35,6 +35,7 @@ export const listingsRepository = {
     return state.listings
       .filter((l) => l.status === 'active' || l.status === 'reserved')
       .filter((l) => !state.blockedUserIds.includes(l.sellerId))
+      .filter((l) => inNearbyArea(state, l))
       .filter((l) => !category || l.category === category)
       .filter((l) => conditions.length === 0 || conditions.includes(l.condition))
       .filter((l) => minPrice == null || minPrice === '' || l.price >= Number(minPrice))
@@ -63,9 +64,14 @@ export const listingsRepository = {
       negotiable: filters.negotiableOnly,
       sort: filters.sort,
       sellerId: filters.sellerId,
+      // Browsing covers the selected area and 15 km around it.
+      localityId: filters.sellerId ? undefined : getState().selectedLocalityId || undefined,
       limit: 50,
     });
     saveEntities('listings', data.items);
+    if (!filters.sellerId) {
+      saveNearbyArea(data);
+    }
     return data;
   },
 

@@ -2,15 +2,36 @@ import User from '../models/User.js';
 
 const ids = (list) => (list || []).map(String);
 
-// People the viewer should not see: those they blocked and those who blocked
-// them. Content from these users is left out of every list.
+// Accounts an admin suspended. Asked for on almost every request, so kept
+// for a short while; suspending or restoring an account clears it at once.
+const SUSPENDED_TTL_MS = 30 * 1000;
+let suspendedCache = null;
+
+export const suspendedUserIds = async () => {
+  if (!suspendedCache || Date.now() - suspendedCache.at > SUSPENDED_TTL_MS) {
+    const rows = await User.find({ suspendedAt: { $ne: null } }).select('_id').lean();
+    suspendedCache = { at: Date.now(), ids: rows.map((u) => String(u._id)) };
+  }
+  return suspendedCache.ids;
+};
+
+export const forgetSuspendedUsers = () => {
+  suspendedCache = null;
+};
+
+// People the viewer should not see: suspended accounts, those the viewer
+// blocked and those who blocked them. Content from these users is left out of
+// every list.
 export const excludedUserIds = async (viewer) => {
+  const suspended = await suspendedUserIds();
   if (!viewer) {
-    return [];
+    return suspended;
   }
   const blockedMe = await User.find({ blockedUsers: viewer._id }).select('_id').lean();
-  return [...new Set([...ids(viewer.blockedUsers), ...blockedMe.map((u) => String(u._id))])];
+  return [...new Set([...suspended, ...ids(viewer.blockedUsers), ...blockedMe.map((u) => String(u._id))])];
 };
+
+export const SUSPENDED_MESSAGE = 'This account has been suspended for breaking the community rules. Contact support if you think this is a mistake.';
 
 export const isBlockedBetween = async (viewer, otherId) => {
   if (!viewer) {

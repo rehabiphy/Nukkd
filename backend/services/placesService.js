@@ -99,6 +99,26 @@ export const cityAt = async (lat, lng, { env = process.env, fetchImpl = fetch } 
   return placeFromGeocode(body.results || []);
 };
 
+// The centre of a neighbourhood (or of a city, without an area) as
+// { lat, lng }, or null when Google does not know it. This places areas on the
+// map so the Feed can reach the ones nearby; it is never a person's location.
+export const areaCenter = async ({ area, city, state } = {}, { env = process.env, fetchImpl = fetch } = {}) => {
+  const cityName = String(city || '').trim();
+  if (!cityName) {
+    return null;
+  }
+  const parts = [area, cityName, state]
+    .map((part) => String(part || '').trim())
+    .filter((part, index, all) => part && all.findIndex((p) => p.toLowerCase() === part.toLowerCase()) === index);
+  const body = await callGoogle(
+    GEOCODE_URL,
+    { address: [...parts, 'India'].join(', '), components: 'country:IN', language: 'en' },
+    { env, fetchImpl },
+  );
+  const location = body.results?.[0]?.geometry?.location;
+  return Number.isFinite(location?.lat) && Number.isFinite(location?.lng) ? { lat: location.lat, lng: location.lng } : null;
+};
+
 // Indian cities whose name starts with or contains `query`, best first.
 export const searchCities = async (query, { env = process.env, fetchImpl = fetch } = {}) => {
   const input = String(query || '').trim().slice(0, 60);

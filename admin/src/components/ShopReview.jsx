@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { REJECT_REASONS, ago, categoryLabel, formatDate, formatPrice, hoursLines, initials } from '../format.js';
+import { useModeration } from '../moderation.jsx';
 import StatusPill from './StatusPill.jsx';
 
 // One shop with everything needed to decide, and the verify / reject actions.
-export default function ShopReview({ shopId, onClose, onReviewed }) {
+export default function ShopReview({ shopId, onClose, onReviewed, onRemoved }) {
   const [shop, setShop] = useState(null);
   const [error, setError] = useState('');
   const [rejecting, setRejecting] = useState(false);
@@ -12,6 +13,8 @@ export default function ShopReview({ shopId, onClose, onReviewed }) {
   const [noteError, setNoteError] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  // Removing deletes the shop for good (see moderation.jsx).
+  const moderation = useModeration(() => onRemoved(shopId));
 
   useEffect(() => {
     let live = true;
@@ -222,6 +225,9 @@ export default function ShopReview({ shopId, onClose, onReviewed }) {
           </div>
         ) : (
           <div className="action-row">
+            <button type="button" className="btn ghost" onClick={() => moderation.remove('shops', shop)} disabled={busy}>
+              Remove shop
+            </button>
             {status !== 'rejected' ? (
               <button type="button" className="btn danger-ghost" onClick={() => setRejecting(true)} disabled={busy}>
                 {status === 'verified' ? 'Remove verification' : 'Reject'}
@@ -239,6 +245,7 @@ export default function ShopReview({ shopId, onClose, onReviewed }) {
           </div>
         )}
       </footer>
+      {moderation.element}
     </article>
   );
 }

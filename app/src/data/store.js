@@ -12,6 +12,10 @@ export const DEFAULT_LOCALITY_ID = null;
 export const createEmptyState = () => ({
   currentUserId: null,
   selectedLocalityId: DEFAULT_LOCALITY_ID,
+  // The localities browse lists cover (the selected one and those within
+  // 15 km), from the last Feed, Groups, Activities, Shops or Reuse load.
+  // null until the server has said. See inNearbyArea in cache.js.
+  nearbyLocalityIds: null,
   localities: PILOT_LOCALITIES,
   users: [],
   listings: [],

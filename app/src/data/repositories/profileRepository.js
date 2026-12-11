@@ -16,6 +16,15 @@ const toAccountFields = (patch) => {
   return body;
 };
 
+// Moves the app to another area, however it changed (the locality list, or
+// Profile > Your location). Lists cover the new area and 15 km around it and
+// reload for it (their screens watch selectedLocalityId); until they do they
+// show only that area, and Meet and Search start afresh.
+const withSelectedArea = (s, localityId) =>
+  !localityId || localityId === s.selectedLocalityId
+    ? s
+    : { ...s, selectedLocalityId: localityId, nearbyLocalityIds: [localityId], discoverIds: [], searchResults: {} };
+
 const patchUser = (userId, patch) =>
   setState((s) => ({ ...s, users: s.users.map((u) => (u.id === userId ? { ...u, ...patch } : u)) }));
 
@@ -45,9 +54,8 @@ export const profileRepository = {
   signIn: (account) => {
     const profile = accountToProfile(account);
     setState((s) => ({
-      ...s,
+      ...withSelectedArea(s, account.localityId),
       currentUserId: profile.id,
-      selectedLocalityId: account.localityId || s.selectedLocalityId,
       // The account's own area, which may be a neighbourhood not listed yet.
       localities: account.locality ? upsert(s.localities, [account.locality]) : s.localities,
       users: mergeUsers(s.users, [profile]),
@@ -107,7 +115,8 @@ export const profileRepository = {
   setSelectedLocality: async (localityId) => {
     const state = getState();
     const previous = state.selectedLocalityId;
-    setState((s) => ({ ...s, selectedLocalityId: localityId }));
+    const previousArea = { nearbyLocalityIds: state.nearbyLocalityIds, discoverIds: state.discoverIds, searchResults: state.searchResults };
+    setState((s) => withSelectedArea(s, localityId));
     if (!state.currentUserId) {
       return;
     }
@@ -115,7 +124,7 @@ export const profileRepository = {
       await api.put('/localities/mine', { localityId });
       patchUser(state.currentUserId, { localityId });
     } catch (error) {
-      setState((s) => ({ ...s, selectedLocalityId: previous }));
+      setState((s) => ({ ...s, selectedLocalityId: previous, ...previousArea }));
       throw error;
     }
   },

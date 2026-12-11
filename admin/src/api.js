@@ -55,4 +55,29 @@ export const api = {
   },
   shop: (id) => request('GET', `/shops/${id}`),
   reviewShop: (id, status, note) => request('PATCH', `/shops/${id}/verification`, { status, note }),
+
+  // Moderation
+  overview: () => request('GET', '/overview'),
+  content: (kind, params) => request('GET', `/content/${kind}?${toQuery(params)}`),
+  item: (kind, id) => request('GET', `/content/${kind}/${id}`),
+  remove: (kind, id, reason) => request('DELETE', `/content/${kind}/${id}`, { reason }),
+  restorePost: (id) => request('POST', `/content/posts/${id}/restore`),
+  suspend: (userId, reason, reportId) => request('POST', `/users/${userId}/suspend`, { reason, reportId }),
+  unsuspend: (userId) => request('POST', `/users/${userId}/unsuspend`),
+  deleteUser: (userId, reason, confirm) => request('DELETE', `/users/${userId}`, { reason, confirm }),
+  reports: (params) => request('GET', `/reports?${toQuery(params)}`),
+  report: (id) => request('GET', `/reports/${id}`),
+  updateReport: (id, body) => request('PATCH', `/reports/${id}`, body),
+  actions: (params) => request('GET', `/actions?${toQuery(params)}`),
+};
+
+// Filters as a query string, leaving out empty ones.
+export const toQuery = (params = {}) => {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '' && value !== false) {
+      query.set(key, String(value));
+    }
+  });
+  return query.toString();
 };

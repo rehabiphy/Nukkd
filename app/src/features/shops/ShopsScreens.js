@@ -32,7 +32,7 @@ export const ShopsScreen = () => {
   const myShop = shopsRepository.mine(state);
   const all = shopsRepository.query(state, { sort: 'rating' });
   const paged = usePaged(all, 5);
-  const remote = useRemote(() => shopsRepository.load({ sort: 'rating' }), [], { cached: all.length > 0 });
+  const remote = useRemote(() => shopsRepository.load({ sort: 'rating' }), [state.selectedLocalityId], { cached: all.length > 0 });
   // Whether you have a shop decides "Register" or "My shop".
   useRemote(() => shopsRepository.loadMine(), [], { cached: true, silent: true, enabled: !!state.currentUserId });
   const tiles = SHOP_CATEGORIES.map((c) => {
@@ -109,7 +109,7 @@ export const ShopResultsScreen = ({ route }) => {
   const paged = usePaged(results, 8);
   const remote = useRemote(
     () => shopsRepository.load({ query, category, openNow, verifiedOnly, sort }),
-    [query, category, openNow, verifiedOnly, sort],
+    [query, category, openNow, verifiedOnly, sort, state.selectedLocalityId],
     { cached: state.shops.length > 0 },
   );
   const hasCriteria = !!query || !!category || openNow || verifiedOnly;

@@ -49,9 +49,16 @@ export const PROFILE_VISIBILITY = ['everyone', 'locality', 'hidden'];
 export const CONNECTION_PREFERENCES = ['open', 'shared_interests', 'closed'];
 
 export const SAVED_KINDS = ['listing', 'shop', 'post', 'activity', 'profile'];
-export const NOTIFICATION_TYPES = ['message', 'comment', 'listing', 'shop', 'activity', 'community', 'connection'];
-export const REPORT_TARGET_TYPES = ['listing', 'shop', 'post', 'comment', 'activity', 'user', 'conversation'];
-export const REPORT_REASONS = ['spam', 'inappropriate', 'harassment', 'scam', 'prohibited', 'other'];
+// 'moderation': something of yours was removed by Nukkd's admins. Always
+// delivered: it has no switch in Settings.
+export const NOTIFICATION_TYPES = ['message', 'comment', 'listing', 'shop', 'activity', 'community', 'connection', 'moderation'];
+// Everything in the app can be reported.
+export const REPORT_TARGET_TYPES = ['listing', 'shop', 'post', 'comment', 'activity', 'group', 'user', 'conversation'];
+// 'adult': sexual or adult content. Ids match the app's REPORT_REASONS.
+export const REPORT_REASONS = ['spam', 'adult', 'inappropriate', 'harassment', 'scam', 'prohibited', 'other'];
+export const REPORT_STATUSES = ['open', 'reviewed', 'actioned', 'dismissed'];
+// What an admin did about a report.
+export const REPORT_ACTIONS = ['removed', 'suspended', 'deleted', 'dismissed'];
 
 export const SEARCH_MODULES = ['all', 'community', 'activities', 'shops', 'buysell', 'meetlocals'];
 
@@ -68,14 +75,15 @@ export const DEFAULT_NOTIFICATION_PREFS = {
 };
 
 // Pilot localities. Ids match the app so saved data lines up. `live` areas are
-// open; the rest take waitlist sign-ups.
+// open; the rest take waitlist sign-ups. `center` is the middle of the area.
+const at = (lat, lng) => ({ type: 'Point', coordinates: [lng, lat] });
 export const LOCALITIES = [
-  { _id: 'loc_andheri_w', name: 'Andheri West', city: 'Mumbai', live: true },
-  { _id: 'loc_versova', name: 'Versova', city: 'Mumbai', live: true },
-  { _id: 'loc_juhu', name: 'Juhu', city: 'Mumbai', live: true },
-  { _id: 'loc_bandra_w', name: 'Bandra West', city: 'Mumbai', live: true },
-  { _id: 'loc_goregaon_e', name: 'Goregaon East', city: 'Mumbai', live: false },
-  { _id: 'loc_powai', name: 'Powai', city: 'Mumbai', live: false },
+  { _id: 'loc_andheri_w', name: 'Andheri West', city: 'Mumbai', live: true, center: at(19.1364, 72.8296) },
+  { _id: 'loc_versova', name: 'Versova', city: 'Mumbai', live: true, center: at(19.131, 72.8147) },
+  { _id: 'loc_juhu', name: 'Juhu', city: 'Mumbai', live: true, center: at(19.1075, 72.8263) },
+  { _id: 'loc_bandra_w', name: 'Bandra West', city: 'Mumbai', live: true, center: at(19.0596, 72.8295) },
+  { _id: 'loc_goregaon_e', name: 'Goregaon East', city: 'Mumbai', live: false, center: at(19.1663, 72.86) },
+  { _id: 'loc_powai', name: 'Powai', city: 'Mumbai', live: false, center: at(19.1176, 72.906) },
 ];
 
 // Shop hours and "today"/"weekend" filters are evaluated in the neighbourhood's

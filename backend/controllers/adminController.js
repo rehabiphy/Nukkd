@@ -5,6 +5,7 @@ import Shop from '../models/Shop.js';
 import ShopProduct from '../models/ShopProduct.js';
 import User from '../models/User.js';
 import { createLoginLimiter, reviewDecision, signAdminToken, verificationNotice } from '../services/adminService.js';
+import { logAction } from '../services/moderationService.js';
 import { notify } from '../services/notificationService.js';
 import { displayName } from '../services/userService.js';
 import { HttpError, badRequest, notFound } from '../utils/httpError.js';
@@ -146,6 +147,13 @@ export const reviewShop = async (req, res) => {
   await shop.save();
   if (changed) {
     notify(shop.ownerId, verificationNotice(shop));
+    logAction(req.admin, {
+      action: decision.verification === 'verified' ? 'verify_shop' : 'reject_shop',
+      kind: 'shops',
+      targetId: shop._id,
+      label: shop.name,
+      reason: decision.verificationNote,
+    });
   }
   const [item] = await presentForReview([shop]);
   res.json({ ...item, reviewedBy: adminCard(req.admin) });

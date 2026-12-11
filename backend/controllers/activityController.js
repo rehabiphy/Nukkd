@@ -9,7 +9,7 @@ import { notify } from '../services/notificationService.js';
 import { attachUsers, displayName, excludedUserIds } from '../services/userService.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/httpError.js';
 import { flag, paged, pagination, textMatch } from '../utils/query.js';
-import { localityFilter } from '../services/localityService.js';
+import { browseArea } from '../services/localityService.js';
 import { DAY, localParts, toDate } from '../utils/time.js';
 
 const isGame = (activity) => GAME_CATEGORIES.includes(activity.category);
@@ -130,12 +130,13 @@ const toPlace = (place) => {
   };
 };
 
-// @desc    Upcoming public games and events, soonest first.
+// @desc    Upcoming public games and events, soonest first, within 15 km of
+//          localityId or of your own area (see browseArea).
 //          kind=game for the Activities tab, kind=event for the Events tab.
 // @route   GET /api/activities?kind&category&when&free&paid&q&localityId&organiserId&page&limit
 // @access  Public
 export const getActivities = async (req, res) => {
-  const { kind, category, when, q, localityId, organiserId } = req.query;
+  const { kind, category, when, q, organiserId } = req.query;
   const now = new Date();
   const excluded = await excludedUserIds(req.user);
   const filter = {
@@ -149,8 +150,8 @@ export const getActivities = async (req, res) => {
   if (category) filter.category = category;
   if (flag(req.query.free)) filter.fee = 0;
   if (flag(req.query.paid)) filter.fee = { $gt: 0 };
-  // A locality's list covers its whole city.
-  if (localityId) filter.localityId = await localityFilter(localityId);
+  const area = await browseArea(req, { ofOne: !!organiserId });
+  Object.assign(filter, area.filter);
   if (organiserId) filter.organiserId = excluded.includes(String(organiserId)) ? null : organiserId;
 
   const page = pagination(req.query);
@@ -168,7 +169,7 @@ export const getActivities = async (req, res) => {
       Activity.countDocuments(filter),
     ]);
   }
-  res.json(paged(await presentActivities(docs, req.user), total, page));
+  res.json({ ...paged(await presentActivities(docs, req.user), total, page), ...area.response });
 };
 
 // @desc    What you're hosting and attending (My games)

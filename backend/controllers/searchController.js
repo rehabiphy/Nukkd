@@ -6,6 +6,7 @@ import Post from '../models/Post.js';
 import Shop from '../models/Shop.js';
 import ShopProduct from '../models/ShopProduct.js';
 import User from '../models/User.js';
+import { browseArea } from '../services/localityService.js';
 import { attachUsers, excludedUserIds } from '../services/userService.js';
 import { escapeRegex, textMatch } from '../utils/query.js';
 import { presentActivities } from './activityController.js';
@@ -18,9 +19,10 @@ const MAX_RECENT = 6;
 
 const notBy = (field, excluded) => (excluded.length ? { [field]: { $nin: excluded } } : {});
 
-// @desc    Search everything. Result groups match the app's Search screen:
+// @desc    Search everything within 15 km of localityId or of your own area
+//          (see browseArea). Result groups match the app's Search screen:
 //          { buysell, shops, community, activities, meetlocals, total }.
-// @route   GET /api/search?q&module
+// @route   GET /api/search?q&module&localityId
 // @access  Public
 export const search = async (req, res) => {
   const q = String(req.query.q || '').trim();
@@ -30,12 +32,13 @@ export const search = async (req, res) => {
     return res.json(empty);
   }
   const wants = (id) => module === 'all' || module === id;
-  const excluded = await excludedUserIds(req.user);
+  const [excluded, area] = await Promise.all([excludedUserIds(req.user), browseArea(req)]);
 
   const findListings = async () => {
     const docs = await Listing.find({
       status: { $in: ['active', 'reserved'] },
       ...notBy('sellerId', excluded),
+      ...area.filter,
       ...textMatch(q, ['title', 'description', 'subcategory']),
     })
       .sort({ createdAt: -1 })
@@ -47,13 +50,19 @@ export const search = async (req, res) => {
     const productShopIds = await ShopProduct.distinct('shopId', textMatch(q, ['name']));
     const docs = await Shop.find({
       ...notBy('ownerId', excluded),
+      ...area.filter,
       $or: [...textMatch(q, ['name', 'description']).$or, { _id: { $in: productShopIds } }],
     }).limit(PER_MODULE);
     return presentShops(docs);
   };
 
   const findPosts = async () => {
-    const docs = await Post.find({ moderationStatus: { $ne: 'removed' }, ...notBy('authorId', excluded), ...textMatch(q, ['text']) })
+    const docs = await Post.find({
+      moderationStatus: { $ne: 'removed' },
+      ...notBy('authorId', excluded),
+      ...area.filter,
+      ...textMatch(q, ['text']),
+    })
       .sort({ createdAt: -1 })
       .limit(PER_MODULE);
     return presentPosts(docs, req.user, excluded);
@@ -64,6 +73,7 @@ export const search = async (req, res) => {
       visibility: 'public',
       endAt: { $gte: new Date() },
       ...notBy('organiserId', excluded),
+      ...area.filter,
       ...textMatch(q, ['title', 'description', 'venue']),
     })
       .sort({ startAt: 1 })
@@ -72,7 +82,7 @@ export const search = async (req, res) => {
   };
 
   // Guests can't browse people: Meet needs an account.
-  const findPeople = async () => (req.user ? (await discoverPeople(req.user, { q })).slice(0, PER_MODULE) : []);
+  const findPeople = async () => (req.user ? (await discoverPeople(req.user, { q, localityId: req.query.localityId })).slice(0, PER_MODULE) : []);
 
   const [buysell, shops, community, activities, meetlocals] = await Promise.all([
     wants('buysell') ? findListings() : [],

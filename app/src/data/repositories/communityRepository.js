@@ -1,6 +1,6 @@
 import { api } from '../../api/apiClient';
 import { matchesQuery } from '../../core/utils/format';
-import { mergeUsers, saveEntities, upsert, withEntities, withSavedFlag } from '../cache';
+import { inNearbyArea, mergeUsers, saveEntities, saveNearbyArea, upsert, withEntities, withSavedFlag } from '../cache';
 import { getState, setState } from '../store';
 
 const visible = (state, item) => !state.blockedUserIds.includes(item.authorId);
@@ -28,8 +28,12 @@ const setMembership = (state, group, member) => {
 export const communityRepository = {
   feed: (state, filters = {}) => {
     const { type, types, groupId, authorId, query } = filters;
+    // The main Feed shows only the areas the server said are nearby; posts
+    // cached from a profile or a group elsewhere stay out of it.
+    const anywhere = !!groupId || !!authorId;
     return state.posts
       .filter((p) => p.moderationStatus !== 'removed' && visible(state, p))
+      .filter((p) => anywhere || inNearbyArea(state, p))
       .filter((p) => !type || p.type === type)
       .filter((p) => !types || types.includes(p.type))
       .filter((p) => !groupId || p.groupId === groupId)
@@ -42,14 +46,20 @@ export const communityRepository = {
   mine: (state) => (state.currentUserId ? communityRepository.feed(state, { authorId: state.currentUserId }) : []),
 
   load: async (filters = {}) => {
+    const isFeed = !filters.groupId && !filters.authorId;
     const data = await api.get('/posts', {
       types: filters.types || (filters.type ? [filters.type] : undefined),
       groupId: filters.groupId,
       authorId: filters.authorId,
+      // The Feed is the selected area and the areas within 15 km of it.
+      localityId: isFeed ? getState().selectedLocalityId || undefined : undefined,
       q: filters.query,
       limit: 50,
     });
     saveEntities('posts', data.items);
+    if (isFeed) {
+      saveNearbyArea(data);
+    }
     return data;
   },
 
@@ -160,7 +170,8 @@ export const communityRepository = {
     const { interestIds = [], query, mineOnly } = filters;
     return state.groups
       .filter((g) => interestIds.length === 0 || interestIds.includes(g.interestId))
-      .filter((g) => !mineOnly || communityRepository.isMember(state, g.id))
+      // Your groups show wherever they are; browsing keeps to 15 km.
+      .filter((g) => (mineOnly ? communityRepository.isMember(state, g.id) : inNearbyArea(state, g)))
       .filter((g) => matchesQuery(query, g.name, g.description));
   },
   getGroup: (state, id) => state.groups.find((g) => g.id === id) || null,
@@ -192,9 +203,14 @@ export const communityRepository = {
       q: filters.query,
       interestIds: filters.interestIds,
       mine: filters.mineOnly,
+      // Browsing covers the selected area and 15 km around it.
+      localityId: filters.mineOnly ? undefined : getState().selectedLocalityId || undefined,
       limit: 50,
     });
     saveEntities('groups', data.items);
+    if (!filters.mineOnly) {
+      saveNearbyArea(data);
+    }
     return data;
   },
 
@@ -237,7 +253,6 @@ export const communityRepository = {
       name: input.name.trim(),
       description: input.description.trim(),
       interestId: input.interestId,
-      localityId: getState().selectedLocalityId,
       coverUri: input.coverUri || null,
     });
     setState((s) => setMembership({ ...s, groups: upsert(s.groups, [group]) }, group, true));

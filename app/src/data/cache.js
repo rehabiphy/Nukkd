@@ -149,3 +149,18 @@ export const withPeople = (state, people) =>
     (s, person) => withConnectionStatus(s, String(person.id), person.connectionStatus),
     { ...state, users: mergeUsers(state.users, people) },
   );
+
+// ---- Areas nearby ----------------------------------------------------------
+// Browse lists (Feed, Groups, Activities, Shops, Reuse) show only the localities the
+// server said are within 15 km of the selected area (state.nearbyLocalityIds,
+// from the last browse response). Items cached from a profile, a group or a
+// saved list elsewhere stay out of them. Until the server has said, all show.
+
+export const inNearbyArea = (state, item) => !state.nearbyLocalityIds || state.nearbyLocalityIds.includes(item.localityId);
+
+// Takes `localityIds` from a browse response, when it has them.
+export const saveNearbyArea = (data) => {
+  if (Array.isArray(data?.localityIds)) {
+    setState((s) => ({ ...s, nearbyLocalityIds: data.localityIds }));
+  }
+};

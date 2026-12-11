@@ -4,7 +4,7 @@ import { storeImage } from '../services/imageService.js';
 import { attachUsers, excludedUserIds } from '../services/userService.js';
 import { badRequest, forbidden, notFound } from '../utils/httpError.js';
 import { flag, list, paged, pagination, textMatch } from '../utils/query.js';
-import { homeLocalityId, localityFilter } from '../services/localityService.js';
+import { browseArea, homeLocalityId } from '../services/localityService.js';
 
 const memberOf = (group, userId) => group.members.find((m) => String(m.userId) === String(userId)) || null;
 
@@ -27,16 +27,19 @@ const findGroup = async (id) => {
   return group;
 };
 
-// @desc    Interest groups
+// @desc    Interest groups within 15 km of localityId or of your own area
+//          (see browseArea). Your own groups (mine) are listed wherever
+//          they are, unless a localityId is sent.
 // @route   GET /api/groups?q&interestIds&mine&localityId&page&limit
 // @access  Public (mine needs sign-in)
 export const getGroups = async (req, res) => {
   const filter = { ...textMatch(req.query.q, ['name', 'description']) };
   const interestIds = list(req.query.interestIds);
   if (interestIds.length) filter.interestId = { $in: interestIds };
-  // A locality's list covers its whole city.
-  if (req.query.localityId) filter.localityId = await localityFilter(req.query.localityId);
-  if (flag(req.query.mine)) {
+  const mine = flag(req.query.mine);
+  const area = await browseArea(req, { ofOne: mine });
+  Object.assign(filter, area.filter);
+  if (mine) {
     if (!req.user) {
       return res.json(paged([], 0, pagination(req.query)));
     }
@@ -51,7 +54,7 @@ export const getGroups = async (req, res) => {
     Group.find(filter).sort({ createdAt: -1 }).skip(page.skip).limit(page.limit),
     Group.countDocuments(filter),
   ]);
-  res.json(paged(docs.map((g) => presentGroup(g, req.user)), total, page));
+  res.json({ ...paged(docs.map((g) => presentGroup(g, req.user)), total, page), ...area.response });
 };
 
 // @desc    One group
@@ -84,7 +87,9 @@ export const createGroup = async (req, res) => {
     name: req.body.name,
     description: req.body.description,
     interestId: req.body.interestId,
-    localityId: req.body.localityId || homeLocalityId(req.user),
+    // A group belongs to where its creator lives, so it reaches the people
+    // around them; the app's localityId is not trusted (see createPost).
+    localityId: homeLocalityId(req.user),
     coverUri: await storeImage(req.body.coverUri, 'groups', `group_${req.user._id}`),
     createdBy: req.user._id,
     members: [{ userId: req.user._id, role: 'admin' }],

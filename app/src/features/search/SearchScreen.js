@@ -62,7 +62,7 @@ export const SearchScreen = ({ route }) => {
   const suggestions = searchRepository.suggestions(state, trimmed).filter((s) => s.toLowerCase() !== trimmed.toLowerCase());
   const recent = searchRepository.recent(state);
 
-  const remote = useRemote(() => searchRepository.load({ query: submitted, module }), [submitted, module], {
+  const remote = useRemote(() => searchRepository.load({ query: submitted, module }), [submitted, module, state.selectedLocalityId], {
     cached: true,
     enabled: submitted.length > 0,
   });

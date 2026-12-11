@@ -177,7 +177,17 @@ export default function ShopsPage({ onCounts }) {
 
         <section className="detail-pane" aria-label="Shop details">
           {route.id ? (
-            <ShopReview key={route.id} shopId={route.id} onClose={() => go(route.tab)} onReviewed={reviewed} />
+            <ShopReview
+              key={route.id}
+              shopId={route.id}
+              onClose={() => go(route.tab)}
+              onReviewed={reviewed}
+              onRemoved={(id) => {
+                loadCounts();
+                setList((l) => ({ ...l, items: l.items.filter((s) => s.id !== id), total: l.total - 1 }));
+                go(route.tab);
+              }}
+            />
           ) : (
             <div className="empty tall">
               <strong>Select a shop</strong>

@@ -1,7 +1,7 @@
 import { api } from '../../api/apiClient';
 import { matchesQuery } from '../../core/utils/format';
 import { fromDays, isOpenAt, weeklyHoursOf } from '../../core/utils/hours';
-import { saveEntities, upsert, withEntities, withSavedFlag } from '../cache';
+import { inNearbyArea, saveEntities, saveNearbyArea, upsert, withEntities, withSavedFlag } from '../cache';
 import { getState, setState } from '../store';
 
 const shopReviews = (state, shopId) =>
@@ -55,6 +55,7 @@ export const shopsRepository = {
     };
     return state.shops
       .filter((s) => !state.blockedUserIds.includes(s.ownerId))
+      .filter((s) => inNearbyArea(state, s))
       .filter((s) => !category || s.category === category)
       .filter((s) => !openNow || isOpenNow(s))
       .filter((s) => !verifiedOnly || s.verification === 'verified')
@@ -82,9 +83,14 @@ export const shopsRepository = {
       verified: filters.verifiedOnly,
       sort: filters.sort,
       ownerId: filters.ownerId,
+      // Browsing covers the selected area and 15 km around it.
+      localityId: filters.ownerId ? undefined : getState().selectedLocalityId || undefined,
       limit: 50,
     });
     saveEntities('shops', data.items);
+    if (!filters.ownerId) {
+      saveNearbyArea(data);
+    }
     return data;
   },
 

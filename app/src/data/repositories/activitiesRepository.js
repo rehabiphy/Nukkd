@@ -1,8 +1,8 @@
 import { api } from '../../api/apiClient';
 import { matchesQuery } from '../../core/utils/format';
 import { isGameCategory } from '../catalog';
-import { mergeUsers, saveEntities, withEntities, withSavedFlag } from '../cache';
-import { setState } from '../store';
+import { inNearbyArea, mergeUsers, saveEntities, saveNearbyArea, withEntities, withSavedFlag } from '../cache';
+import { getState, setState } from '../store';
 
 const DAY = 24 * 3600000;
 
@@ -47,9 +47,11 @@ export const activitiesRepository = {
   // Upcoming public activities, soonest first. `kind` splits them between
   // the Play tab ("game") and the Events tab ("event").
   query: (state, filters = {}, now = Date.now()) => {
-    const { query, category, when, freeOnly, paidOnly, kind } = filters;
+    const { query, category, when, freeOnly, paidOnly, kind, organiserId } = filters;
     return state.activities
       .filter((a) => a.visibility === 'public' && a.endAt >= now)
+      // One organiser's games show wherever they are; browsing keeps to 15 km.
+      .filter((a) => (organiserId ? a.organiserId === organiserId : inNearbyArea(state, a)))
       .filter((a) => !state.blockedUserIds.includes(a.organiserId))
       .filter((a) => !kind || (kind === 'game') === isGameCategory(a.category))
       .filter((a) => !category || a.category === category)
@@ -85,9 +87,14 @@ export const activitiesRepository = {
       paid: filters.paidOnly,
       q: filters.query,
       organiserId: filters.organiserId,
+      // Browsing covers the selected area and 15 km around it.
+      localityId: filters.organiserId ? undefined : getState().selectedLocalityId || undefined,
       limit: 50,
     });
     saveEntities('activities', data.items);
+    if (!filters.organiserId) {
+      saveNearbyArea(data);
+    }
     return data;
   },
 

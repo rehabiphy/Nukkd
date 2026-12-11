@@ -133,7 +133,7 @@ export const PublicProfileScreen = ({ route }) => {
   const reputation = profileRepository.reputation(state, userId);
   const listings = listingsRepository.bySeller(state, userId).slice(0, 4);
   const shop = state.shops.find((s) => s.ownerId === userId) || null;
-  const hosting = activitiesRepository.query(state).filter((a) => a.organiserId === userId).slice(0, 3);
+  const hosting = activitiesRepository.query(state, { organiserId: userId }).slice(0, 3);
   const posts = communityRepository.feed(state, { authorId: userId }).slice(0, 2);
   const saved = savedRepository.isSaved(state, 'profile', userId);
   const hiddenFromFeed = connectionsRepository.isHidden(state, userId);
