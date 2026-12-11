@@ -374,157 +374,21 @@ p {
   height: 26px;
 }
 
-/* ---- Phone mock-up (drawn like the app's home screen) --------------------- */
+/* ---- Phone frame around a real app screenshot -------------------------- */
 
 .phone {
   justify-self: center;
   width: 290px;
   border-radius: 40px;
-  padding: 12px;
+  padding: 10px;
   background: #0d1b3d;
   box-shadow: 0 30px 60px rgba(0, 0, 0, 0.35), inset 0 0 0 2px rgba(255, 255, 255, 0.08);
 }
 
-.screen {
-  background: var(--cream);
+.screen-shot {
+  width: 100%;
+  height: auto;
   border-radius: 30px;
-  overflow: hidden;
-  padding: 18px 14px 14px;
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.screen-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.screen-top .wordmark {
-  font-size: 22px;
-}
-
-.screen-loc {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--navy);
-  font-weight: 700;
-  font-size: 11px;
-  background: var(--sky);
-  border-radius: 999px;
-  padding: 4px 8px;
-}
-
-.screen-loc .icon {
-  width: 12px;
-  height: 12px;
-}
-
-.screen-tabs {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.screen-tabs span {
-  font-weight: 700;
-  font-size: 11px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--sand);
-  background: #fff;
-  color: var(--ink);
-}
-
-.screen-tabs span.on {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: #fff;
-}
-
-.mini-card {
-  background: #fff;
-  border: 1px solid var(--sand);
-  border-radius: 14px;
-  padding: 10px;
-  margin-bottom: 8px;
-}
-
-.mini-card b {
-  display: block;
-  color: var(--ink);
-  font-size: 12.5px;
-}
-
-.mini-meta {
-  color: var(--navy);
-  font-weight: 700;
-  font-size: 10.5px;
-  margin-bottom: 2px;
-}
-
-.mini-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.mini-thumb {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  background: var(--sky);
-  color: var(--navy);
-}
-
-.mini-thumb .icon {
-  width: 20px;
-  height: 20px;
-}
-
-.mini-pill {
-  display: inline-block;
-  margin-top: 6px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--navy);
-  background: var(--sky);
-  border-radius: 999px;
-  padding: 3px 9px;
-}
-
-.mini-price {
-  color: var(--navy);
-  font-weight: 800;
-}
-
-.screen-nav {
-  display: flex;
-  justify-content: space-around;
-  background: #fff;
-  border: 1px solid var(--sand);
-  border-radius: 16px;
-  padding: 8px 4px;
-  margin-top: 10px;
-  color: var(--muted);
-}
-
-.screen-nav .icon {
-  width: 18px;
-  height: 18px;
-}
-
-.screen-nav .on {
-  color: var(--navy);
-  background: var(--sky);
-  border-radius: 999px;
-  padding: 3px 12px;
 }
 
 /* ---- Sections ------------------------------------------------------------ */
