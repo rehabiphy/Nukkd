@@ -2,14 +2,14 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // The Nukkd API (backend/README.md).
-const PRODUCTION_API = 'https://nukkd.rehabiphy.com/api';
+const PRODUCTION_API = 'https://api.nukkd.rehabiphy.com/api';
 
 // Debug builds talk to the backend running on this computer (port 5000).
 // An Android phone or emulator reaches it after:
 //   adb reverse tcp:5000 tcp:5000
 // Release builds always use the production server.
 // const LOCAL_API = 'http://localhost:5000/api';
-const LOCAL_API = 'https://nukkd.rehabiphy.com/api';
+const LOCAL_API = 'https://api.nukkd.rehabiphy.com/api';
 
 export const BASE_URL = __DEV__ ? LOCAL_API : PRODUCTION_API;
 
