@@ -9,6 +9,7 @@
     "seed": "node scripts/seedLocalities.js",
     "fix:feed-areas": "node scripts/fixFeedAreas.js",
     "create-admin": "node scripts/createAdmin.js",
+    "create-user": "node scripts/createUser.js",
     "check:push": "node scripts/checkPush.js"
   },
   "keywords": [],
