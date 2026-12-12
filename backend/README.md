@@ -83,7 +83,7 @@ All paths start with `/api`. 🔒 = needs a token. Other endpoints work for gues
 | Method | Path | |
 | --- | --- | --- |
 | POST | `/auth/register`, `/auth/login`, `/auth/verify-otp`, `/auth/resend-otp` | Email sign-up and sign-in |
-| POST | `/auth/google-login`, `/auth/phone-login`, `/auth/phone-verify` | Google and phone sign-in |
+| POST | `/auth/google-login` | Google sign-in |
 | GET 🔒 | `/auth/me` | Your account, profile, privacy and notification settings |
 | PUT 🔒 | `/auth/profile` | Update `fullName`, `profilePicUrl`, `interests`, `bio`, `publicDetails`, `localityId`, `visibility`, `connectionPreference`, `showLocality` (and the onboarding fields). `city`, `state` and `area` set where you live: with an `area` (found from the phone) your neighbourhood becomes that area, created if new; without one it becomes the whole city. The answer includes `locality` |
 | GET | `/users/:id` | Public profile with `reputation`, `sharedInterests`, `connectionStatus`, `isBlocked`, `isHidden` |

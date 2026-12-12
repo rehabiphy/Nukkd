@@ -21,9 +21,9 @@ const textOf = (node) =>
     .map((n) => n.props.children)
     .join(' ');
 
-// Renders the phone log-in step, which has "Continue with Google", and taps it.
+// Renders the log-in step, which has "Continue with Google", and taps it.
 const tapContinueWithGoogle = async () => {
-  const props = { currentScreen: 'phone_login', onNext: jest.fn(), onPrev: jest.fn(), userData: EMPTY, setUserData: jest.fn() };
+  const props = { currentScreen: 'login', onNext: jest.fn(), onPrev: jest.fn(), userData: EMPTY, setUserData: jest.fn() };
   let tree;
   act(() => {
     tree = ReactTestRenderer.create(<SplashWelcome {...props} />);

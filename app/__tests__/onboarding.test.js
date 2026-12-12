@@ -1,5 +1,4 @@
 import React from 'react';
-import { TextInput } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from '../src/api/apiClient';
@@ -21,11 +20,9 @@ const STEPS = [
   'welcome',
   'location_perm',
   'notif_perm',
-  'phone_login',
-  'otp_verify',
+  'login',
   'signup',
   'email_verify',
-  'email_login',
   'create_account',
   'choose_interests',
 ];
@@ -71,7 +68,7 @@ describe('onboarding', () => {
   });
 
   test('no placeholder copy reaches users', () => {
-    const { tree } = render('otp_verify');
+    const { tree } = render('login');
     expect(textOf(tree)).not.toMatch(/Warning card/);
     act(() => tree.unmount());
   });
@@ -83,52 +80,24 @@ describe('onboarding', () => {
     expect(welcome.props.onNext).toHaveBeenCalledWith('signup');
     act(() => welcome.tree.unmount());
 
-    const login = render('phone_login');
+    const login = render('login');
     expect(textOf(login.tree)).not.toMatch(/guest/i);
     await press(login.tree, 'btn-login-signup');
     expect(login.props.onNext).toHaveBeenCalledWith('signup');
-    await press(login.tree, 'btn-login-email');
-    expect(login.props.onNext).toHaveBeenCalledWith('email_login');
     act(() => login.tree.unmount());
   });
 
-  test('a pasted code fills every box and verifies a new user into account setup', async () => {
-    apiClient.post.mockResolvedValueOnce({ data: { token: 't', fullName: '', phone: '9876543210' } });
-    const { tree, props } = render('otp_verify', { userData: { ...EMPTY, phone: '9876543210' } });
-    const first = tree.root.findAllByType(TextInput)[0];
-    await act(async () => {
-      first.props.onChangeText('123456');
-    });
-    const values = tree.root.findAllByType(TextInput).map((input) => input.props.value);
-    expect(values).toEqual(['1', '2', '3', '4', '5', '6']);
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-    });
-    expect(AsyncStorage.setItem).toHaveBeenCalledWith('userToken', 't');
-    expect(props.onNext).toHaveBeenCalledWith('create_account');
+  test('log in asks for email and password, not a phone number', () => {
+    const { tree } = render('login');
+    expect(tree.root.findAll((node) => node.props.id === 'input-login-email').length).toBeGreaterThan(0);
+    expect(tree.root.findAll((node) => node.props.id === 'input-login-password').length).toBeGreaterThan(0);
+    expect(textOf(tree)).not.toMatch(/mobile|phone/i);
     act(() => tree.unmount());
   });
 
-  test('a rejected phone code keeps the user on the code step', async () => {
-    apiClient.post.mockRejectedValueOnce(apiError('Invalid or expired OTP'));
-    const { tree, props } = render('otp_verify', { userData: { ...EMPTY, phone: '9876543210' } });
-    await act(async () => {
-      tree.root.findAllByType(TextInput)[0].props.onChangeText('111111');
-    });
-    await act(async () => {
-      jest.advanceTimersByTime(1000);
-    });
-    expect(props.onNext).not.toHaveBeenCalled();
-    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
-    act(() => tree.unmount());
-  });
-
-  test('backspace on an empty box moves to the previous digit', () => {
-    const { tree } = render('otp_verify');
-    const inputs = () => tree.root.findAllByType(TextInput);
-    act(() => inputs()[0].props.onChangeText('4'));
-    act(() => inputs()[1].props.onKeyPress({ nativeEvent: { key: 'Backspace' } }));
-    expect(inputs()[0].props.value).toBe('');
+  test('sign up offers no mobile number option', () => {
+    const { tree } = render('signup');
+    expect(textOf(tree)).not.toMatch(/mobile number/i);
     act(() => tree.unmount());
   });
 
@@ -223,7 +192,7 @@ describe('sign up', () => {
 describe('log in with email', () => {
   test('signs in and continues', async () => {
     apiClient.post.mockResolvedValueOnce({ data: { token: 'jwt', fullName: 'Asha Kulkarni', email: 'asha@example.com' } });
-    const { tree, props } = render('email_login');
+    const { tree, props } = render('login');
     type(tree, 'input-login-email', 'Asha@example.com');
     type(tree, 'input-login-password', 'neighbour1');
     await press(tree, 'btn-login-submit');
@@ -237,7 +206,7 @@ describe('log in with email', () => {
     apiClient.post.mockRejectedValueOnce(
       apiError('Please verify your email first. A new OTP has been sent.', { response: { status: 401, data: { unverified: true } } }),
     );
-    const { tree, props } = render('email_login');
+    const { tree, props } = render('login');
     type(tree, 'input-login-email', 'asha@example.com');
     type(tree, 'input-login-password', 'neighbour1');
     await press(tree, 'btn-login-submit');
@@ -247,7 +216,7 @@ describe('log in with email', () => {
 
   test('a wrong password stays on the form', async () => {
     apiClient.post.mockRejectedValueOnce(apiError('Invalid email or password', { response: { status: 401, data: {} } }));
-    const { tree, props } = render('email_login');
+    const { tree, props } = render('login');
     type(tree, 'input-login-email', 'asha@example.com');
     type(tree, 'input-login-password', 'wrong-pass');
     await press(tree, 'btn-login-submit');

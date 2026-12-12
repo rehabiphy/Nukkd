@@ -4,7 +4,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient, { TOKEN_KEY, errorMessage } from '../../api/apiClient';
-import { AlertTriangle, ArrowRight, Bell, Check, ChevronLeft, Eye, EyeOff, LogIn, Mail, MapPin, MessageSquare, Send, Shield, ShieldCheck, User, UserPlus } from 'lucide-react-native';
+import { ArrowRight, Bell, Check, ChevronLeft, Eye, EyeOff, LogIn, Mail, MapPin, Shield, ShieldCheck, User, UserPlus } from 'lucide-react-native';
 import { INTERESTS } from '../../data/catalog';
 import { PHOTOS } from '../../data/mock/photos';
 import { iconFor } from '../../core/modules';
@@ -29,18 +29,8 @@ export const googleSignInError = (error) => {
 };
 
 // Onboarding: splash, welcome, sign up (email + password, verified with a
-// code sent by email), log in (phone OTP, email + password or Google),
+// code sent by email), log in (email + password or Google),
 // profile, interests and locality. Styled after the Nukkd launch design boards.
-
-const IndiaFlag = () => (
-  <View style={styles.indiaFlag}>
-    <View style={styles.flagSaffron} />
-    <View style={styles.flagWhite}>
-      <View style={styles.flagChakra} />
-    </View>
-    <View style={styles.flagGreen} />
-  </View>
-);
 
 const LOGO = require('../../assets/logo.png');
 
@@ -91,14 +81,6 @@ export const SplashWelcome = ({
   userData,
   setUserData
 }) => {
-  // Onboarding form states
-  const [phoneNumber, setPhoneNumber] = useState(userData.phone || '');
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [otpError, setOtpError] = useState(false);
-  const [otpSuccess, setOtpSuccess] = useState(false);
-  const [otpTimer, setOtpTimer] = useState(30);
-  const [otpStateMode, setOtpStateMode] = useState('normal'); // 'normal' | 'wrong' | 'expired'
-  
   // Create Account Form
   const [fullName, setFullName] = useState(userData.fullName || '');
   const [email, setEmail] = useState(userData.email || '');
@@ -112,10 +94,8 @@ export const SplashWelcome = ({
 
   const toast = useToast();
 
-  // Network-bound buttons show a spinner and ignore repeat taps.
-  const [phoneBusy, setPhoneBusy] = useState(false);
+  // Google sign-in shows a spinner and ignores repeat taps.
   const [googleBusy, setGoogleBusy] = useState(false);
-  const otpBusy = useRef(false);
 
   // Each onboarding step fades up into place instead of snapping in.
   const screenFade = useRef(new Animated.Value(1)).current;
@@ -123,23 +103,6 @@ export const SplashWelcome = ({
     screenFade.setValue(0);
     Animated.timing(screenFade, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [currentScreen, screenFade]);
-
-  // OTP ref array for focusing
-  const otpRefs = [useRef(null), useRef(null), useRef(null), useRef(null), useRef(null), useRef(null)];
-
-  // Shake animation for incorrect OTP
-  const shakeAnim = useRef(new Animated.Value(0)).current;
-
-  // OTP Timer countdown
-  useEffect(() => {
-    let interval;
-    if (currentScreen === 'otp_verify' && otpTimer > 0) {
-      interval = setInterval(() => {
-        setOtpTimer((prev) => prev - 1);
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [currentScreen, otpTimer]);
 
   // Splash auto transition handled by App.js
 
@@ -195,148 +158,6 @@ export const SplashWelcome = ({
     }
   };
 
-  const submitPhone = async () => {
-    if (phoneBusy || phoneNumber.length !== 10) {
-      return;
-    }
-    setPhoneBusy(true);
-    try {
-      await apiClient.post('/auth/phone-login', { phone: phoneNumber });
-    } catch (err) {
-      toast.show(errorMessage(err, 'Could not send the code. Please try again.'), 'error');
-      return;
-    } finally {
-      setPhoneBusy(false);
-    }
-    toast.show(`Code sent to +91 ${phoneNumber}`);
-    setUserData(prev => ({ ...prev, phone: phoneNumber }));
-    setOtp(['', '', '', '', '', '']);
-    setOtpError(false);
-    setOtpSuccess(false);
-    setOtpTimer(30);
-    onNext('otp_verify');
-  };
-
-  const resendOtp = () => {
-    setOtpTimer(30);
-    setOtpStateMode('normal');
-    setOtp(['', '', '', '', '', '']);
-    setOtpError(false);
-    otpRefs[0].current?.focus();
-    apiClient
-      .post('/auth/phone-login', { phone: phoneNumber })
-      .then(() => toast.show('A new code is on its way'))
-      .catch((err) => toast.show(errorMessage(err, 'Could not resend the code.'), 'error'));
-  };
-
-  const handleOtpChange = (index, value) => {
-    const digits = value.replace(/\D/g, '');
-    const newOtp = [...otp];
-    if (digits.length > 1) {
-      // Pasted or SMS-autofilled code: spread it across the boxes.
-      digits.slice(0, 6 - index).split('').forEach((d, i) => {
-        newOtp[index + i] = d;
-      });
-    } else {
-      newOtp[index] = digits;
-    }
-    setOtp(newOtp);
-    setOtpError(false);
-
-    if (digits === '') {
-      return;
-    }
-    const nextEmpty = newOtp.indexOf('');
-    if (nextEmpty === -1) {
-      // All six digits entered: verify straight away.
-      otpRefs[5].current?.blur();
-      verifyOtpCode(newOtp.join(''));
-    } else {
-      otpRefs[Math.min(index + digits.length, 5)].current?.focus();
-    }
-  };
-
-  const handleOtpKeyPress = (index, key) => {
-    if (key === 'Backspace' && otp[index] === '' && index > 0) {
-      const newOtp = [...otp];
-      newOtp[index - 1] = '';
-      setOtp(newOtp);
-      otpRefs[index - 1].current?.focus();
-    }
-  };
-
-  const triggerShake = () => {
-    Animated.sequence([
-      Animated.timing(shakeAnim, { toValue: -10, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 10, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: -8, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 8, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: -4, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 4, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnim, { toValue: 0, duration: 50, useNativeDriver: true }),
-    ]).start();
-  };
-
-  const verifyOtpCode = async (code = otp.join('')) => {
-    if (otpBusy.current) {
-      return;
-    }
-    if (otpStateMode === 'wrong') {
-      setOtpError(true);
-      setOtpSuccess(false);
-      triggerShake();
-      setTimeout(() => setOtpError(false), 2000);
-      return;
-    }
-
-    if (otpStateMode === 'expired') {
-      return;
-    }
-
-    if (code.length === 6) {
-      otpBusy.current = true;
-      try {
-        const response = await apiClient.post('/auth/phone-verify', { phone: phoneNumber, otp: code });
-        const { token, fullName, email, phone, profilePicUrl, address, dob, gender, interests } = response.data;
-        
-        await AsyncStorage.setItem(TOKEN_KEY, token);
-        
-        setUserData(prev => ({
-          ...prev,
-          fullName: fullName || '',
-          email: email || '',
-          phone: phone || phoneNumber,
-          profilePicUrl: profilePicUrl || '',
-          address: address || '',
-          dob: dob || '',
-          gender: gender || '',
-          interests: interests || [],
-          isGuest: false
-        }));
-        
-        setOtpSuccess(true);
-        setOtpError(false);
-        setOtpStateMode('normal');
-        // New accounts have no name yet: collect profile and interests first.
-        setTimeout(() => {
-          otpBusy.current = false;
-          onNext(response.data.fullName ? 'location_perm' : 'create_account');
-        }, 700);
-      } catch (err) {
-        otpBusy.current = false;
-        setOtpSuccess(false);
-        setOtpError(true);
-        triggerShake();
-        toast.show(errorMessage(err, 'Could not verify the code. Please try again.'), 'error');
-      }
-    } else {
-      setOtpError(true);
-      setOtpSuccess(false);
-      triggerShake();
-      setTimeout(() => setOtpError(false), 2000);
-    }
-  };
-
   const handleInterestToggle = (id) => {
     if (selectedInterests.includes(id)) {
       setSelectedInterests(selectedInterests.filter(i => i !== id));
@@ -363,7 +184,6 @@ export const SplashWelcome = ({
     onNext('home');
   };
 
-  const phoneValid = phoneNumber.length === 10;
   const canCreate = fullName.trim() !== '';
   const interestsReady = selectedInterests.length >= 3;
   const setupIndex = SETUP_STEPS.indexOf(currentScreen);
@@ -421,7 +241,7 @@ export const SplashWelcome = ({
             <TouchableOpacity
               id="btn-welcome-login"
               style={styles.linkButton}
-              onPress={() => onNext('phone_login')}
+              onPress={() => onNext('login')}
               accessibilityRole="button"
             >
               <Text style={styles.linkButtonText}>
@@ -472,7 +292,7 @@ export const SplashWelcome = ({
       {currentScreen === 'notif_perm' && (
         <View style={styles.flex}>
           <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            <TopBar onBack={onPrev} onSkip={() => onNext('phone_login')} />
+            <TopBar onBack={onPrev} onSkip={() => onNext('login')} />
             <View style={styles.iconBadge}>
               <Bell size={28} color={colors.primaryText} />
             </View>
@@ -492,100 +312,37 @@ export const SplashWelcome = ({
             </View>
           </ScrollView>
           <View style={styles.footer}>
-            <MainButton id="btn-enable-notifications" label="Turn on notifications" icon={Bell} onPress={() => onNext('phone_login')} />
-            <TouchableOpacity style={styles.linkButton} onPress={() => onNext('phone_login')} accessibilityRole="button">
+            <MainButton id="btn-enable-notifications" label="Turn on notifications" icon={Bell} onPress={() => onNext('login')} />
+            <TouchableOpacity style={styles.linkButton} onPress={() => onNext('login')} accessibilityRole="button">
               <Text style={styles.linkButtonText}>Maybe later</Text>
             </TouchableOpacity>
           </View>
         </View>
       )}
 
-      {/* 5. LOG IN: phone number, Google or email. New people go to sign up. */}
-      {currentScreen === 'phone_login' && (
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <TopBar onBack={onPrev} />
-          <NukkdLogo size={30} color={colors.primary} />
-          <Text style={[styles.headline, styles.headlineAfterLogo]}>Log in</Text>
-          <Text style={styles.desc}>Enter your mobile number. We'll send you a 6-digit code.</Text>
-
-          <Text style={styles.inputLabel}>Mobile number</Text>
-          <View style={styles.inputRow}>
-            <View style={styles.countryCodeBox}>
-              <IndiaFlag />
-              <Text style={styles.countryCodeText}>+91</Text>
-            </View>
-            <View style={[styles.inputBox, styles.flex, phoneValid && styles.inputBoxValid]}>
-              <TextInput
-                id="input-phone"
-                value={phoneNumber}
-                onChangeText={(val) => setPhoneNumber(val.replace(/\D/g, ''))}
-                maxLength={10}
-                keyboardType="number-pad"
-                autoComplete="tel-national"
-                textContentType="telephoneNumber"
-                returnKeyType="done"
-                onSubmitEditing={submitPhone}
-                placeholder="10-digit mobile number"
-                placeholderTextColor={colors.placeholder}
-                style={styles.textInput}
-                accessibilityLabel="Mobile number"
-              />
-              {phoneValid && (
-                <View style={styles.checkIconBox}>
-                  <Check size={10} color={colors.white} strokeWidth={4} />
-                </View>
-              )}
-            </View>
-          </View>
-
-          <MainButton
-            id="btn-phone-continue"
-            label="Send code"
-            icon={Send}
-            disabled={!phoneValid}
-            busy={phoneBusy}
-            onPress={submitPhone}
-            style={styles.gapTop}
-          />
-
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          <TouchableOpacity
-            style={[styles.outlineButton, googleBusy && styles.busy]}
-            onPress={handleGoogleSignIn}
-            disabled={googleBusy}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityState={{ busy: googleBusy }}
-          >
-            {googleBusy ? <ActivityIndicator color={colors.primaryText} /> : <GoogleMark />}
-            <Text style={styles.outlineButtonText}>Continue with Google</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            id="btn-login-email"
-            style={[styles.outlineButton, styles.outlineButtonSpaced]}
-            onPress={() => onNext('email_login')}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Mail size={18} color={colors.text} />
-            <Text style={styles.outlineButtonText}>Log in with email</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity id="btn-login-signup" style={styles.linkButton} accessibilityRole="button" onPress={() => onNext('signup')}>
-            <Text style={styles.linkButtonText}>
-              New to Nukkd? <Text style={styles.linkStrong}>Create an account</Text>
-            </Text>
-          </TouchableOpacity>
-
-          <Notice text="Your number is only used to sign you in. It is never shown to neighbours." />
-          <Text style={styles.legal}>By continuing you agree to the Terms of Service and Privacy Policy.</Text>
-        </ScrollView>
+      {/* 5. LOG IN: email and password, or Google. New people go to sign up. */}
+      {currentScreen === 'login' && (
+        <EmailLoginStep
+          initialEmail={userData.email}
+          onPrev={onPrev}
+          onNext={onNext}
+          onGoogle={handleGoogleSignIn}
+          googleBusy={googleBusy}
+          onLoggedIn={(data) => {
+            setUserData((prev) => ({
+              ...prev,
+              fullName: data.fullName || '',
+              email: data.email || prev.email,
+              profilePicUrl: data.profilePicUrl || '',
+              isGuest: false,
+            }));
+            onNext(data.fullName ? 'location_perm' : 'create_account');
+          }}
+          onUnverified={(emailAddress) => {
+            setUserData((prev) => ({ ...prev, email: emailAddress }));
+            onNext('email_verify');
+          }}
+        />
       )}
 
       {/* SIGN UP: name, email and password. A code is emailed to verify. */}
@@ -621,140 +378,6 @@ export const SplashWelcome = ({
             onNext('choose_interests');
           }}
         />
-      )}
-
-      {/* LOG IN WITH EMAIL */}
-      {currentScreen === 'email_login' && (
-        <EmailLoginStep
-          initialEmail={userData.email}
-          onPrev={onPrev}
-          onNext={onNext}
-          onLoggedIn={(data) => {
-            setUserData((prev) => ({
-              ...prev,
-              fullName: data.fullName || '',
-              email: data.email || prev.email,
-              profilePicUrl: data.profilePicUrl || '',
-              isGuest: false,
-            }));
-            onNext(data.fullName ? 'location_perm' : 'create_account');
-          }}
-          onUnverified={(emailAddress) => {
-            setUserData((prev) => ({ ...prev, email: emailAddress }));
-            onNext('email_verify');
-          }}
-        />
-      )}
-
-      {/* 6. OTP: "Check your phone" with six digit boxes. */}
-      {currentScreen === 'otp_verify' && (
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <TopBar onBack={onPrev} />
-          <View style={styles.iconBadge}>
-            <MessageSquare size={26} color={colors.primaryText} />
-          </View>
-          <Text style={styles.headline}>Check your phone</Text>
-          <Text style={styles.desc}>
-            Enter the 6-digit code we sent to{' '}
-            <Text style={styles.descStrong}>+91 {phoneNumber.substring(0, 2)}XXXXXX{phoneNumber.substring(8)}</Text>
-          </Text>
-          <TouchableOpacity onPress={onPrev} accessibilityRole="button" style={styles.changeNumber} hitSlop={8}>
-            <Text style={styles.changeNumberText}>Change number</Text>
-          </TouchableOpacity>
-
-          <Animated.View style={[styles.otpInputRow, { transform: [{ translateX: shakeAnim }] }]}>
-            {otp.map((digit, index) => (
-              <TextInput
-                key={index}
-                ref={otpRefs[index]}
-                value={digit}
-                onChangeText={(val) => handleOtpChange(index, val)}
-                onKeyPress={({ nativeEvent }) => handleOtpKeyPress(index, nativeEvent.key)}
-                maxLength={index === 0 ? 6 : 1}
-                keyboardType="number-pad"
-                selectTextOnFocus
-                autoFocus={index === 0}
-                autoComplete={index === 0 ? 'sms-otp' : 'off'}
-                textContentType={index === 0 ? 'oneTimeCode' : 'none'}
-                accessibilityLabel={`Digit ${index + 1} of 6`}
-                style={[
-                  styles.otpBox,
-                  digit ? styles.otpBoxFilled : null,
-                  otpError ? styles.otpBoxError : otpSuccess ? styles.otpBoxSuccess : null,
-                ]}
-              />
-            ))}
-          </Animated.View>
-
-          {otpError && <Text style={styles.errorText}>That code doesn't match. Check the SMS and try again.</Text>}
-          {otpSuccess && <Text style={styles.successText}>Verified. Setting things up…</Text>}
-
-          {otpStateMode === 'expired' && (
-            <View style={[styles.notice, styles.noticeWarning]}>
-              <AlertTriangle size={16} color={colors.warning} style={styles.noticeIcon} />
-              <View style={styles.flex}>
-                <Text style={styles.noticeTitle}>Code expired</Text>
-                <Text style={styles.noticeText}>For your security, codes are valid for 5 minutes.</Text>
-                <TouchableOpacity onPress={resendOtp} accessibilityRole="button">
-                  <Text style={styles.inlineLink}>Send a new code</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          <MainButton id="btn-otp-verify" label="Verify" icon={ShieldCheck} onPress={() => verifyOtpCode()} style={styles.gapTop} />
-
-          <View style={styles.resendContainer}>
-            {otpTimer > 0 ? (
-              <Text style={styles.timerText}>
-                Didn't get it? Resend in <Text style={styles.descStrong}>00:{otpTimer < 10 ? `0${otpTimer}` : otpTimer}</Text>
-              </Text>
-            ) : (
-              <TouchableOpacity onPress={resendOtp} accessibilityRole="button" hitSlop={12}>
-                <Text style={styles.inlineLink}>Resend code</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* State tester for reviewers: development builds only. */}
-          {__DEV__ ? (
-            <View style={styles.testPanel}>
-              <Text style={styles.testPanelTitle}>REVIEWER STATE TESTER</Text>
-              <View style={styles.testPanelButtons}>
-                <TouchableOpacity
-                  style={[styles.testBtn, styles.testBtnSuccess]}
-                  onPress={() => {
-                    setOtp(['1', '2', '3', '4', '5', '6']);
-                    setOtpStateMode('normal');
-                    setOtpError(false);
-                  }}
-                >
-                  <Text style={[styles.testBtnText, styles.testBtnTextSuccess]}>Valid OTP (123456)</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.testBtn, styles.testBtnDanger]}
-                  onPress={() => {
-                    setOtp(['9', '9', '9', '9', '9', '9']);
-                    setOtpStateMode('wrong');
-                    setOtpError(true);
-                  }}
-                >
-                  <Text style={[styles.testBtnText, styles.testBtnTextDanger]}>Wrong state</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.testBtn, styles.testBtnWarning]}
-                  onPress={() => {
-                    setOtpStateMode('expired');
-                    setOtpError(false);
-                    setOtpSuccess(false);
-                  }}
-                >
-                  <Text style={[styles.testBtnText, styles.testBtnTextWarning]}>Expired state</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : null}
-        </ScrollView>
       )}
 
       {/* 7. PROFILE SETUP */}
@@ -1166,17 +789,8 @@ const SignUpStep = ({ userData, onNext, onPrev, onRegistered, onGoogle, googleBu
         {googleBusy ? <ActivityIndicator color={colors.primaryText} /> : <GoogleMark />}
         <Text style={styles.outlineButtonText}>Sign up with Google</Text>
       </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.outlineButton, styles.outlineButtonSpaced]}
-        onPress={() => onNext('phone_login')}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-      >
-        <MessageSquare size={18} color={colors.text} />
-        <Text style={styles.outlineButtonText}>Use my mobile number</Text>
-      </TouchableOpacity>
 
-      <TouchableOpacity id="btn-signup-login" style={styles.linkButton} accessibilityRole="button" onPress={() => onNext('phone_login')}>
+      <TouchableOpacity id="btn-signup-login" style={styles.linkButton} accessibilityRole="button" onPress={() => onNext('login')}>
         <Text style={styles.linkButtonText}>
           Already have an account? <Text style={styles.linkStrong}>Log in</Text>
         </Text>
@@ -1288,7 +902,7 @@ const EmailVerifyStep = ({ email, onPrev, onVerified }) => {
   );
 };
 
-const EmailLoginStep = ({ initialEmail, onPrev, onNext, onLoggedIn, onUnverified }) => {
+const EmailLoginStep = ({ initialEmail, onPrev, onNext, onLoggedIn, onUnverified, onGoogle, googleBusy }) => {
   const toast = useToast();
   const [email, setEmail] = useState(initialEmail || '');
   const [password, setPassword] = useState('');
@@ -1331,7 +945,7 @@ const EmailLoginStep = ({ initialEmail, onPrev, onNext, onLoggedIn, onUnverified
     <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <TopBar onBack={onPrev} />
       <NukkdLogo size={30} color={colors.primary} />
-      <Text style={[styles.headline, styles.headlineAfterLogo]}>Log in with email</Text>
+      <Text style={[styles.headline, styles.headlineAfterLogo]}>Log in</Text>
       <Text style={styles.desc}>Use the email and password you signed up with.</Text>
 
       <Field
@@ -1374,11 +988,31 @@ const EmailLoginStep = ({ initialEmail, onPrev, onNext, onLoggedIn, onUnverified
 
       <MainButton id="btn-login-submit" label="Log in" icon={LogIn} busy={busy} onPress={submit} style={styles.gapTop} />
 
-      <TouchableOpacity style={styles.linkButton} accessibilityRole="button" onPress={() => onNext('signup')}>
+      <View style={styles.dividerRow}>
+        <View style={styles.dividerLine} />
+        <Text style={styles.dividerText}>or</Text>
+        <View style={styles.dividerLine} />
+      </View>
+
+      <TouchableOpacity
+        style={[styles.outlineButton, googleBusy && styles.busy]}
+        onPress={onGoogle}
+        disabled={googleBusy}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ busy: googleBusy }}
+      >
+        {googleBusy ? <ActivityIndicator color={colors.primaryText} /> : <GoogleMark />}
+        <Text style={styles.outlineButtonText}>Continue with Google</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity id="btn-login-signup" style={styles.linkButton} accessibilityRole="button" onPress={() => onNext('signup')}>
         <Text style={styles.linkButtonText}>
           New to Nukkd? <Text style={styles.linkStrong}>Create an account</Text>
         </Text>
       </TouchableOpacity>
+
+      <Text style={styles.legal}>By continuing you agree to the Terms of Service and Privacy Policy.</Text>
     </ScrollView>
   );
 };
@@ -1527,7 +1161,6 @@ const styles = createStyles(() => ({
   },
   outlineButtonText: { ...type.button, color: colors.text },
   busy: { opacity: 0.6 },
-  outlineButtonSpaced: { marginTop: spacing.md },
   linkButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
   linkButtonText: { ...type.body, textAlign: 'center' },
   linkStrong: { fontWeight: '800', color: colors.primaryText },
@@ -1536,7 +1169,6 @@ const styles = createStyles(() => ({
 
   // Inputs
   inputLabel: { ...type.label, marginTop: spacing.lg, marginBottom: spacing.sm },
-  inputRow: { flexDirection: 'row', gap: spacing.sm },
   inputBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1547,7 +1179,6 @@ const styles = createStyles(() => ({
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
   },
-  inputBoxValid: { borderColor: colors.primary },
   inputBoxError: { borderColor: colors.danger },
   inputIcon: { marginRight: spacing.sm },
   fieldError: { ...type.caption, color: colors.danger, fontWeight: '700', marginTop: spacing.xs },
@@ -1564,58 +1195,14 @@ const styles = createStyles(() => ({
     color: colors.text,
   },
   textInput: { flex: 1, fontSize: 16, color: colors.text, paddingVertical: spacing.md },
-  countryCodeBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 52,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  countryCodeText: { fontSize: 16, fontWeight: '700', color: colors.text },
-  indiaFlag: { width: 20, height: 14, borderRadius: 2, overflow: 'hidden', borderWidth: 0.5, borderColor: colors.border },
-  flagSaffron: { flex: 1, backgroundColor: '#FF9933' },
-  flagWhite: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  flagGreen: { flex: 1, backgroundColor: '#138808' },
-  flagChakra: { width: 4, height: 4, borderRadius: 2, borderWidth: 0.5, borderColor: '#000080' },
-  checkIconBox: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.successFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginVertical: spacing.xl },
   dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
   dividerText: { ...type.caption, fontWeight: '700' },
 
-  // OTP
-  changeNumber: { alignSelf: 'flex-start', marginTop: -spacing.md, marginBottom: spacing.xl, minHeight: 32, justifyContent: 'center' },
-  changeNumberText: { fontSize: 14, fontWeight: '800', color: colors.primaryText },
-  otpInputRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  otpBox: {
-    flex: 1,
-    height: 58,
-    maxWidth: 56,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    textAlign: 'center',
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.text,
-    padding: 0,
-  },
+  // Email code
   otpBoxFilled: { borderColor: colors.primary },
   otpBoxError: { borderColor: colors.danger, backgroundColor: colors.dangerTint },
-  otpBoxSuccess: { borderColor: colors.successFill, backgroundColor: colors.successTint },
   errorText: { ...type.caption, color: colors.danger, fontWeight: '700', marginTop: spacing.md },
-  successText: { ...type.caption, color: colors.success, fontWeight: '700', marginTop: spacing.md },
   resendContainer: { alignItems: 'center', marginTop: spacing.lg },
   timerText: { ...type.body },
 
@@ -1628,9 +1215,7 @@ const styles = createStyles(() => ({
     backgroundColor: colors.successTint,
     marginTop: spacing.xl,
   },
-  noticeWarning: { backgroundColor: colors.warningTint },
   noticeIcon: { marginRight: spacing.sm, marginTop: 2 },
-  noticeTitle: { ...type.h3 },
   noticeText: { ...type.caption, flex: 1, color: colors.textSecondary },
   card: {
     borderRadius: radius.xl,
@@ -1674,23 +1259,4 @@ const styles = createStyles(() => ({
   chipTextActive: { color: colors.primaryText, fontWeight: '700' },
   progressLabel: { ...type.caption, textAlign: 'center', fontWeight: '700' },
 
-  // Reviewer test panel (dev only)
-  testPanel: {
-    marginTop: spacing.xxl,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.borderStrong,
-  },
-  testPanelTitle: { ...type.overline, marginBottom: spacing.sm },
-  testPanelButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  testBtn: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill },
-  testBtnSuccess: { backgroundColor: colors.successTint },
-  testBtnDanger: { backgroundColor: colors.dangerTint },
-  testBtnWarning: { backgroundColor: colors.warningTint },
-  testBtnText: { fontSize: 12, fontWeight: '700' },
-  testBtnTextSuccess: { color: colors.success },
-  testBtnTextDanger: { color: colors.danger },
-  testBtnTextWarning: { color: colors.warning },
 }));

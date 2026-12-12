@@ -40,7 +40,7 @@ apiClient.interceptors.request.use(
 
 // Sign-in endpoints answer 401 for a wrong password or code; that is not an
 // expired session.
-const SIGN_IN_PATH = /^\/?auth\/(login|register|verify-otp|resend-otp|google-login|phone-login|phone-verify)/;
+const SIGN_IN_PATH = /^\/?auth\/(login|register|verify-otp|resend-otp|google-login)/;
 
 const sentToken = (config) => !!(config?.headers?.Authorization || config?.headers?.authorization);
 
