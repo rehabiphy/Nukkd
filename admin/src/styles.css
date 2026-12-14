@@ -1059,3 +1059,52 @@ button {
     width: 100%;
   }
 }
+
+/* Referral review */
+.referral-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.referral-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--sand-soft);
+}
+.referral-main {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.referral-main p {
+  margin: 0;
+}
+.referral-people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.referral-person {
+  display: inline-flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+.referral-person:hover strong {
+  color: var(--orange-deep);
+}
+.referral-reason {
+  color: var(--warning);
+  font-weight: 600;
+  font-size: 14px;
+}
+.referral-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+

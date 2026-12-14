@@ -14,6 +14,7 @@ import {
   updateReport,
 } from '../controllers/adminContentController.js';
 import { getShop, getStats, listShops, login, me, reviewShop } from '../controllers/adminController.js';
+import { listReferrals, reviewReferralDecision } from '../controllers/adminReferralController.js';
 import { protectAdmin } from '../middleware/adminMiddleware.js';
 
 // The admin panel's API. Everything except signing in needs an admin token.
@@ -39,5 +40,9 @@ router.get('/reports', protectAdmin, listReports);
 router.get('/reports/:id', protectAdmin, getReport);
 router.patch('/reports/:id', protectAdmin, updateReport);
 router.get('/actions', protectAdmin, listActions);
+
+// Refer & Grow: referrals held as suspicious.
+router.get('/referrals', protectAdmin, listReferrals);
+router.patch('/referrals/:id', protectAdmin, reviewReferralDecision);
 
 export default router;

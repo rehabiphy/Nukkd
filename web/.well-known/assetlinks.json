@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.rehabiphy.nukkd",
+      "sha256_cert_fingerprints": [
+        "75:19:A6:57:7B:07:8C:38:29:C3:52:B4:90:BA:A3:4A:87:24:90:CF:F4:6B:EC:71:58:D2:2C:17:DC:54:CC:B6",
+        "DF:B5:83:5A:4D:D7:F4:03:DA:A9:8C:8D:95:D2:EB:2A:93:B6:8E:6C:36:7F:75:B4:11:AD:AA:03:36:7F:D4:A0"
+      ]
+    }
+  }
+]

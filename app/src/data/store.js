@@ -35,6 +35,10 @@ export const createEmptyState = () => ({
   myActivities: { hosting: [], attending: [] },
   // Rows built from the connection status the server reports for each person.
   connections: [],
+  // Refer & Grow from GET /referrals/me: code, link, stats, badges, referrals.
+  referrals: null,
+  // { [`${month}|${scope}`]: leaderboard } from GET /referrals/leaderboard
+  leaderboards: {},
   // People ids from the last GET /connections/discover, in server order.
   discoverIds: [],
   conversations: [],

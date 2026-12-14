@@ -56,6 +56,8 @@ export const toProfile = (person) => {
     showLocality: person.showLocality,
     joinedAt: person.joinedAt,
     sharedInterests: person.sharedInterests,
+    // Highest Refer & Grow badge, from GET /users/:id.
+    referralBadge: person.referralBadge,
   });
   return out;
 };

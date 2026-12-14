@@ -13,6 +13,7 @@ import { ConnectionsScreen, MeetLocalsScreen } from '../../features/meetlocals/M
 import { NotificationsScreen } from '../../features/notifications/NotificationsScreen';
 import { EditProfileScreen, MyPostsScreen, ProfileScreen, ReviewsScreen } from '../../features/profile/ProfileScreens';
 import { PublicProfileScreen } from '../../features/profile/PublicProfileScreen';
+import { LeaderboardScreen, ReferAndGrowScreen } from '../../features/referrals/ReferralScreens';
 import { SavedScreen } from '../../features/saved/SavedScreen';
 import { SearchScreen } from '../../features/search/SearchScreen';
 import { LocalityScreen } from '../../features/settings/LocalityScreen';
@@ -88,6 +89,8 @@ export const ROUTES = {
   // Meet
   MeetLocals: MeetLocalsScreen,
   Connections: ConnectionsScreen,
+  ReferAndGrow: ReferAndGrowScreen,
+  Leaderboard: LeaderboardScreen,
 
   // Profile and settings
   EditProfile: EditProfileScreen,

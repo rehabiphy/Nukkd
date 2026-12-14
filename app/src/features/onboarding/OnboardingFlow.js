@@ -4,7 +4,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient, { TOKEN_KEY, errorMessage } from '../../api/apiClient';
-import { ArrowRight, Bell, Check, ChevronLeft, Eye, EyeOff, LogIn, Mail, MapPin, Shield, ShieldCheck, User, UserPlus } from 'lucide-react-native';
+import { ArrowRight, Bell, Check, ChevronLeft, Eye, EyeOff, LogIn, Mail, MapPin, Shield, ShieldCheck, TicketCheck, User, UserPlus } from 'lucide-react-native';
 import { INTERESTS } from '../../data/catalog';
 import { PHOTOS } from '../../data/mock/photos';
 import { iconFor } from '../../core/modules';
@@ -114,10 +114,12 @@ export const SplashWelcome = ({
     });
   }, []);
 
-  const handleGoogleSignIn = async () => {
+  // From the sign-up screen, with the invite code entered there (if any).
+  const handleGoogleSignIn = async (referralCode) => {
     if (googleBusy) {
       return;
     }
+    const inviteCode = typeof referralCode === 'string' ? referralCode.trim() : '';
     setGoogleBusy(true);
     try {
       await GoogleSignin.hasPlayServices();
@@ -137,8 +139,11 @@ export const SplashWelcome = ({
         return;
       }
 
-      const response = await apiClient.post('/auth/google-login', { idToken });
-      const { token, fullName, email, profilePicUrl } = response.data;
+      const response = await apiClient.post('/auth/google-login', inviteCode ? { idToken, referralCode: inviteCode } : { idToken });
+      const { token, fullName, email, profilePicUrl, referralApplied } = response.data;
+      if (referralApplied === false) {
+        toast.show("That invite code didn't work. You can enter it later in Profile > Refer & Grow.", 'error');
+      }
 
       await AsyncStorage.setItem(TOKEN_KEY, token);
 
@@ -675,12 +680,14 @@ const SignUpStep = ({ userData, onNext, onPrev, onRegistered, onGoogle, googleBu
     fullName: userData.fullName && userData.fullName !== 'Guest User' ? userData.fullName : '',
     email: userData.email || '',
     password: '',
+    referralCode: '',
   });
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
+  const inviteRef = useRef(null);
 
   const set = (field) => (value) => {
     setForm((f) => ({ ...f, [field]: value }));
@@ -700,7 +707,12 @@ const SignUpStep = ({ userData, onNext, onPrev, onRegistered, onGoogle, googleBu
     const account = { fullName: form.fullName.trim(), email: normalizeEmail(form.email) };
     setBusy(true);
     try {
-      const response = await apiClient.post('/auth/register', { ...account, password: form.password });
+      const referralCode = form.referralCode.trim();
+      const response = await apiClient.post('/auth/register', {
+        ...account,
+        password: form.password,
+        ...(referralCode ? { referralCode } : {}),
+      });
       onRegistered(account);
       toast.show(response.data?.message || `We sent a code to ${account.email}`);
       onNext('email_verify');
@@ -764,10 +776,26 @@ const SignUpStep = ({ userData, onNext, onPrev, onRegistered, onGoogle, googleBu
         placeholder="Create a password"
         autoComplete="password-new"
         textContentType="newPassword"
-        returnKeyType="done"
-        onSubmitEditing={submit}
+        returnKeyType="next"
+        onSubmitEditing={() => inviteRef.current?.focus()}
         visible={showPassword}
         onToggle={() => setShowPassword((v) => !v)}
+      />
+      <Field
+        id="input-signup-invite"
+        inputRef={inviteRef}
+        label="Invite code (optional)"
+        icon={TicketCheck}
+        value={form.referralCode}
+        onChangeText={set('referralCode')}
+        error={errors.referralCode}
+        helper="Got a code from a friend? You'll be friends on Nukkd as soon as you join."
+        placeholder="For example AB3K9Q"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={9}
+        returnKeyType="done"
+        onSubmitEditing={submit}
       />
 
       <MainButton id="btn-signup-submit" label="Create account" icon={UserPlus} busy={busy} onPress={submit} style={styles.gapTop} />
@@ -780,7 +808,7 @@ const SignUpStep = ({ userData, onNext, onPrev, onRegistered, onGoogle, googleBu
 
       <TouchableOpacity
         style={[styles.outlineButton, googleBusy && styles.busy]}
-        onPress={onGoogle}
+        onPress={() => onGoogle(form.referralCode)}
         disabled={googleBusy}
         activeOpacity={0.85}
         accessibilityRole="button"

@@ -4,10 +4,11 @@ import ActivityLog from './components/ActivityLog.jsx';
 import ContentPage from './components/ContentPage.jsx';
 import Login from './components/Login.jsx';
 import Overview from './components/Overview.jsx';
+import ReferralsPage from './components/ReferralsPage.jsx';
 import ReportsPage from './components/ReportsPage.jsx';
 import ShopsPage from './components/ShopsPage.jsx';
 import { initials } from './format.js';
-import { KINDS, REPORT_TABS } from './labels.js';
+import { KINDS, REFERRAL_TABS, REPORT_TABS } from './labels.js';
 import { href, useRoute } from './router.js';
 
 // The sidebar: what needs a decision first, then every kind of content.
@@ -18,6 +19,7 @@ const NAV = [
     items: [
       { id: 'reports', label: 'Reports', icon: 'flag', to: ['reports', 'open'], badge: 'reports' },
       { id: 'shops', label: 'Shop verification', icon: 'shop', to: ['shops', 'pending'], badge: 'shops' },
+      { id: 'referrals', label: 'Referral review', icon: 'referrals', to: ['referrals', 'held'], badge: 'referrals' },
     ],
   },
   {
@@ -90,7 +92,7 @@ export default function App() {
   }
 
   const activeId = section === 'content' ? `content/${parts[1]}` : section;
-  const badges = { reports: overview?.reports?.open, shops: overview?.shops?.pending };
+  const badges = { reports: overview?.reports?.open, shops: overview?.shops?.pending, referrals: overview?.referrals?.held };
 
   let page;
   if (section === 'reports') {
@@ -98,6 +100,9 @@ export default function App() {
     page = <ReportsPage tab={tab} id={parts[2] || null} onChanged={loadOverview} openCount={overview?.reports?.open} />;
   } else if (section === 'shops') {
     page = <ShopsPage onCounts={loadOverview} />;
+  } else if (section === 'referrals') {
+    const tab = REFERRAL_TABS.some((t) => t.id === parts[1]) ? parts[1] : 'held';
+    page = <ReferralsPage tab={tab} onChanged={loadOverview} />;
   } else if (section === 'content' && KINDS[parts[1]]) {
     page = <ContentPage key={parts[1]} kind={parts[1]} id={parts[2] || null} params={params} onChanged={loadOverview} />;
   } else if (section === 'log') {
@@ -168,6 +173,7 @@ const PATHS = {
   groups: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M22 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
   users: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
   log: ['M12 8v4l3 2', 'M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5'],
+  referrals: ['M20 12v10H4V12', 'M2 7h20v5H2z', 'M12 22V7', 'M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z', 'M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z'],
 };
 
 const Icon = ({ name }) => (

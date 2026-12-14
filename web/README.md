@@ -13,6 +13,41 @@ follow the app theme (`app/src/core/theme`).
 | Delete your account | `/delete-account.html` | Play Console → Data safety → Delete account URL |
 | Contact | `/contact.html` | Store listing website, support |
 
+## Android App Links
+
+`.well-known/assetlinks.json` tells Android that the Nukkd app
+(`com.rehabiphy.nukkd`) may open links to `https://nukkd.rehabiphy.com/`, such
+as invite links (`/?ref=CODE`). It lists the SHA-256 fingerprints of the keys
+the app is signed with:
+
+| Key | SHA-256 |
+| --- | --- |
+| Play app signing key (in use; Play Console → App integrity → App signing, classical key) | `75:19:A6:57:7B:07:8C:38:29:C3:52:B4:90:BA:A3:4A:87:24:90:CF:F4:6B:EC:71:58:D2:2C:17:DC:54:CC:B6` |
+| Upload key (`app/android/app/release-key.jks`, alias `nukkd`) | `DF:B5:83:5A:4D:D7:F4:03:DA:A9:8C:8D:95:D2:EB:2A:93:B6:8E:6C:36:7F:75:B4:11:AD:AA:03:36:7F:D4:A0` |
+
+To read a key's fingerprint:
+
+```bash
+keytool -list -v -keystore app/android/app/release-key.jks -alias nukkd
+```
+
+Play re-signs the app with its own app signing key, so phones that install
+from Play see that key, not the upload key; the upload key stays for APKs
+installed directly. Use the **classical** key's SHA-256 (not SHA-1, and not the
+post-quantum key, which Android does not check for App Links). If Play's
+signing key is upgraded again, add the new key's SHA-256 and keep the old one
+while phones still have builds signed with it.
+
+nginx serves the file as `application/json` (see `deploy/nginx.conf`). Check
+it after deploying:
+
+```bash
+curl -i https://nukkd.rehabiphy.com/.well-known/assetlinks.json
+```
+
+and with Google's checker:
+`https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://nukkd.rehabiphy.com&relation=delegate_permission/common.handle_all_urls`
+
 Icons in `assets/icons.svg` are the Lucide icons the app uses. `assets/logo.png`
 is the app logo with transparent corners (the app's own file has black ones).
 
@@ -26,33 +61,18 @@ cd web
 python -m http.server 8080        # then open http://localhost:8080
 ```
 
-## Deploy (same EC2 instance as the API and admin)
+## Deploy
+
+Same EC2 instance as the API and admin. See
+[deploy/README.md](../deploy/README.md) for the server setup. To update the
+site:
 
 ```bash
-cd ~/NUKKD
-git pull
-sudo mkdir -p /var/www/nukkd-web
+cd ~/NUKKD && git pull
 sudo rsync -a --delete web/ /var/www/nukkd-web/ --exclude README.md
 ```
 
-Then, once, add this to the `nukkd.rehabiphy.com` server block, after the
-existing `/api/` and `/admin/` locations, and run
-`sudo nginx -t && sudo systemctl reload nginx`:
-
-```nginx
-location / {
-    root /var/www/nukkd-web;
-    # /privacy also serves privacy.html.
-    try_files $uri $uri.html $uri/ =404;
-    error_page 404 /404.html;
-}
-location /assets/ {
-    root /var/www/nukkd-web;
-    expires 7d;
-}
-```
-
-Later updates: `git pull` and the `rsync` line. Nothing to restart.
+Nothing to restart.
 
 ## Before Play Store submission
 

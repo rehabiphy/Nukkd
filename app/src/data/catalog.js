@@ -140,6 +140,7 @@ export const NOTIFICATION_PREF_LABELS = [
   { id: 'activity', label: 'Activity reminders', description: 'Reminders and RSVP updates.' },
   { id: 'community', label: 'Community interactions', description: 'Likes and group activity.' },
   { id: 'connection', label: 'Connection requests', description: 'Requests from Meet.' },
+  { id: 'referral', label: 'Referrals and badges', description: 'Friends who join with your code, and badges you earn.' },
 ];
 
 // Matches the server's defaults (backend/config/catalog.js).
@@ -152,6 +153,7 @@ export const DEFAULT_NOTIFICATION_PREFS = {
   activity: true,
   community: false,
   connection: true,
+  referral: true,
 };
 
 // Pilot neighbourhoods, shown until GET /localities answers. Ids match the

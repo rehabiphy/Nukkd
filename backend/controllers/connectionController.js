@@ -196,3 +196,4 @@ export const removeConnection = async (req, res) => {
   await connection.deleteOne();
   res.json({ userId: req.params.userId, connectionStatus: 'none' });
 };
+

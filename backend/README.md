@@ -82,11 +82,11 @@ All paths start with `/api`. 🔒 = needs a token. Other endpoints work for gues
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/auth/register`, `/auth/login`, `/auth/verify-otp`, `/auth/resend-otp` | Email sign-up and sign-in |
-| POST | `/auth/google-login` | Google sign-in |
+| POST | `/auth/register`, `/auth/login`, `/auth/verify-otp`, `/auth/resend-otp` | Email sign-up and sign-in. `register` takes an optional `referralCode` (a friend's invite code; `400` with `errors.referralCode` if it is not valid): once the email is verified, the two are friends and the referral starts (see Refer & Grow) |
+| POST | `/auth/google-login` | Google sign-in. An optional `referralCode` makes a new account friends with the code's owner; the answer then has `referralApplied` |
 | GET 🔒 | `/auth/me` | Your account, profile, privacy and notification settings |
 | PUT 🔒 | `/auth/profile` | Update `fullName`, `profilePicUrl`, `interests`, `bio`, `publicDetails`, `localityId`, `visibility`, `connectionPreference`, `showLocality` (and the onboarding fields). `city`, `state` and `area` set where you live: with an `area` (found from the phone) your neighbourhood becomes that area, created if new; without one it becomes the whole city. The answer includes `locality` |
-| GET | `/users/:id` | Public profile with `reputation`, `sharedInterests`, `connectionStatus`, `isBlocked`, `isHidden` |
+| GET | `/users/:id` | Public profile with `reputation`, `sharedInterests`, `connectionStatus`, `isBlocked`, `isHidden`, `referralBadge` (`{ id, name }` of their highest badge, or `null`) |
 | GET / POST 🔒 | `/users/:id/reviews` | A neighbour's reviews / review them |
 | POST / DELETE 🔒 | `/users/:id/block` | Block / unblock |
 | POST / DELETE 🔒 | `/users/:id/hide` | Hide from / show in your Meet suggestions |
@@ -163,6 +163,32 @@ moved to the city's on `GET /auth/me`.
 | POST 🔒 | `/connections/:userId/accept`, `/connections/:userId/decline` | |
 | DELETE 🔒 | `/connections/:userId` | Cancel your request or remove a friend |
 
+### Refer & Grow: `/referrals`
+
+Each person has a 6-character invite code (made on first ask) and a link,
+`https://nukkd.rehabiphy.com/?ref=CODE#download`, which shows the code on the
+website. Whoever signs up with the code becomes their friend straight away
+and a referral starts as `pending`. It becomes `successful` once the new
+member has a complete profile (name, 3 interests, city or locality) **and**
+has posted, commented, listed, hosted, RSVPed, reviewed or opened a shop.
+Installing or signing up alone earns nothing. Each member is referred once;
+self-referral is refused. A referral is `held` for an admin instead when the
+two signed in on the same phone, or when the inviter already had 5 become
+active that day. Rejected ones do not count (the two stay friends).
+
+Successful referrals earn badges at 1, 5, 10, 25 and 50 (First Connector,
+Neighbourhood Connector, Community Builder, Local Champion, NUKKD Ambassador):
+recognition only, never money, coins or credits. The check runs after every
+successful `POST`/`PUT` by a referred member (`middleware/referralMiddleware.js`)
+and when the inviter opens Refer & Grow. Notifications use type `referral`.
+
+| Method | Path | |
+| --- | --- | --- |
+| GET 🔒 | `/referrals/me` | `{ code, link, canRedeem, leaderboardOptIn, stats: { invited, successful, pending, held }, badges, current, next: { …, remaining }, referrals: [{ user, status, step, joinedAt, successfulAt }] }`. `step` is `profile` or `activity` while pending |
+| POST 🔒 | `/referrals/redeem` | `{ code }`: a friend's code, entered after signing up. Once per account, in its first 7 days (`403` otherwise). Answers the new friend's profile card |
+| PUT 🔒 | `/referrals/leaderboard-consent` | `{ optIn }`. Nobody appears on the leaderboard until they turn this on |
+| GET 🔒 | `/referrals/leaderboard?month&scope` | `month`: this month (default) or last, `YYYY-MM` in Indian time. `scope`: `city` (default when you have one) or `all`. `{ month, scope, city, entries: [{ rank, user, count, badge, isMe }], me: { count, rank, optIn } }`: top 50 who agreed to appear, most successful referrals that month first |
+
 ### Shared
 
 | Method | Path | |
@@ -187,7 +213,7 @@ moved to the city's on `GET /auth/me`.
 
 ### Admin panel: `/admin`
 
-Used by the admin panel (`admin/` in this repo, served at `/admin/`). Admins
+Used by the admin panel (`admin/` in this repo, served at `https://admin.nukkd.rehabiphy.com/`). Admins
 are separate accounts, not app users: create one, or reset its password, with
 
 ```bash
@@ -209,6 +235,8 @@ minutes.
 | GET 🛡 | `/admin/stats` | `{ shops: { pending, verified, rejected, unverified, total } }` |
 | GET 🛡 | `/admin/shops?status=pending\|verified\|rejected\|unverified\|all&q` | With `owner { name, email, phone }`, `localityName`, `productCount`. Pending comes oldest first |
 | GET 🛡 | `/admin/shops/:id` | Also `products` and `reviewedBy` |
+| GET 🛡 | `/admin/referrals?status=held\|pending\|successful\|rejected\|all&page` | Referrals with `referrer`, `referred`, `holdReason`, and `counts` per status. Held comes oldest first |
+| PATCH 🛡 | `/admin/referrals/:id` | `{ decision: 'approve' \| 'reject', reason }`. Approve a held or rejected one (it counts; the inviter is told); reject any other (needs a reason, kept in the activity log) |
 | PATCH 🛡 | `/admin/shops/:id/verification` | `{ status: 'verified' \| 'rejected', note }`. A rejection needs a `note` (10–300 characters), which the owner sees on My shop. The owner gets a notification and push |
 
 Shop `verification` is `pending` (new or edited after a rejection), `verified`,

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { BellOff, CalendarDays, CheckCheck, Heart, MessageCircle, MessageSquare, Settings, ShieldAlert, Store, Tag, UserPlus } from 'lucide-react-native';
+import { Award, BellOff, CalendarDays, CheckCheck, Heart, MessageCircle, MessageSquare, Settings, ShieldAlert, Store, Tag, UserPlus } from 'lucide-react-native';
 import { AppHeader, EmptyState, HeaderAction, IconButton, Loadable, Screen, useAction, useRemote } from '../../core/components';
 import { useNav } from '../../core/navigation/NavigationContext';
 import { colors, layout, radius, spacing, type, createStyles, themed } from '../../core/theme';
@@ -16,6 +16,7 @@ const TYPE_STYLE = themed(() => ({
   activity: { icon: CalendarDays, color: colors.primaryText },
   community: { icon: Heart, color: colors.danger },
   connection: { icon: UserPlus, color: colors.info },
+  referral: { icon: Award, color: colors.success },
   // Something of yours was removed by Nukkd's team.
   moderation: { icon: ShieldAlert, color: colors.danger },
 }));

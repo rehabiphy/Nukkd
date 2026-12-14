@@ -107,6 +107,8 @@ export const STATUS_PILLS = {
   verified: { label: 'Verified', tone: 'success' },
   pending: { label: 'Pending', tone: 'warning' },
   rejected: { label: 'Rejected', tone: 'danger' },
+  held: { label: 'Held', tone: 'warning' },
+  successful: { label: 'Successful', tone: 'success' },
   unverified: { label: 'Not reviewed', tone: 'neutral' },
   upcoming: { label: 'Upcoming', tone: 'info' },
   past: { label: 'Past', tone: 'neutral' },
@@ -222,4 +224,15 @@ export const ACTION_LABELS = {
   reopen_report: 'Reopened report',
   verify_shop: 'Verified shop',
   reject_shop: 'Rejected shop',
+  approve_referral: 'Approved referral',
+  reject_referral: 'Rejected referral',
 };
+
+// Refer & Grow review queues, held first.
+export const REFERRAL_TABS = [
+  { id: 'held', label: 'Held' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'successful', label: 'Successful' },
+  { id: 'rejected', label: 'Rejected' },
+  { id: 'all', label: 'All' },
+];

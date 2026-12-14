@@ -1,6 +1,7 @@
 import Activity from '../models/Activity.js';
 import Comment from '../models/Comment.js';
 import Connection from '../models/Connection.js';
+import Referral from '../models/Referral.js';
 import Conversation from '../models/Conversation.js';
 import Group from '../models/Group.js';
 import Listing from '../models/Listing.js';
@@ -40,6 +41,7 @@ export const deleteAccountData = async (userId) => {
     shop ? ShopProduct.deleteMany({ shopId: shop._id }) : null,
     Review.deleteMany({ $or: [{ authorId: me }, { targetType: 'user', targetId: me }, ...(shop ? [{ targetId: shop._id }] : [])] }),
     Connection.deleteMany({ $or: [{ fromUserId: me }, { toUserId: me }] }),
+    Referral.deleteMany({ $or: [{ referrerId: me }, { referredId: me }] }),
     Message.deleteMany({ conversationId: { $in: conversationIds } }),
     Conversation.deleteMany({ _id: { $in: conversationIds } }),
     Notification.deleteMany({ userId: me }),

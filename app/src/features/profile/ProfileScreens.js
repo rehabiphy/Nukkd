@@ -7,6 +7,7 @@ import {
   Camera,
   Check,
   Eye,
+  Gift,
   LogOut,
   MapPin,
   MessagesSquare,
@@ -223,6 +224,7 @@ export const ProfileScreen = () => {
           value={connections.incoming.length > 0 ? `${connections.incoming.length} new` : String(connections.connected.length)}
           onPress={() => nav.navigate('Connections')}
         />
+        <MenuRow icon={Gift} label="Refer & Grow" value="Invite and earn badges" onPress={() => nav.navigate('ReferAndGrow')} />
         <MenuRow
           icon={Star}
           label="Reviews"

@@ -1,8 +1,10 @@
 import Connection from '../models/Connection.js';
+import Referral from '../models/Referral.js';
 import Review from '../models/Review.js';
 import SavedItem from '../models/SavedItem.js';
 import User from '../models/User.js';
 import { deleteAccountData } from '../services/accountService.js';
+import { badgeForCount } from '../services/referralService.js';
 import { attachUsers, excludedUserIds, isBlockedBetween, userSummary } from '../services/userService.js';
 import { badRequest, notFound } from '../utils/httpError.js';
 import { connectionBetween, presentPeople, statusOf } from './connectionController.js';
@@ -23,6 +25,11 @@ const findOther = async (req) => {
 
 const ids = (list) => (list || []).map(String);
 
+const referralBadgeOf = async (userId) => {
+  const badge = badgeForCount(await Referral.countDocuments({ referrerId: userId, status: 'successful' }));
+  return badge ? { id: badge.id, name: badge.name } : null;
+};
+
 // @desc    A neighbour's public profile with reputation and your connection status
 // @route   GET /api/users/:id
 // @access  Public
@@ -42,6 +49,8 @@ export const getUserProfile = async (req, res) => {
     isMe,
     isBlocked: !!req.user && ids(req.user.blockedUsers).includes(String(user._id)),
     isHidden: !!req.user && ids(req.user.hiddenProfiles).includes(String(user._id)),
+    // Their highest Refer & Grow badge, shown on the profile.
+    referralBadge: await referralBadgeOf(user._id),
   });
 };
 

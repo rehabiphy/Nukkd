@@ -8,6 +8,7 @@ import Conversation from '../models/Conversation.js';
 import Group from '../models/Group.js';
 import Listing from '../models/Listing.js';
 import Post from '../models/Post.js';
+import Referral from '../models/Referral.js';
 import Report from '../models/Report.js';
 import Rsvp from '../models/Rsvp.js';
 import Shop from '../models/Shop.js';
@@ -59,6 +60,7 @@ export const getOverview = async (req, res) => {
     activities,
     upcoming,
     groups,
+    heldReferrals,
     recent,
   ] = await Promise.all([
     Report.countDocuments({ status: 'open' }),
@@ -74,6 +76,7 @@ export const getOverview = async (req, res) => {
     Activity.countDocuments(),
     Activity.countDocuments({ visibility: 'public', endAt: { $gte: now } }),
     Group.countDocuments(),
+    Referral.countDocuments({ status: 'held' }),
     presentActions(await AdminAction.find().sort({ createdAt: -1 }).limit(10)),
   ]);
   res.json({
@@ -85,6 +88,7 @@ export const getOverview = async (req, res) => {
     listings: { total: listings },
     activities: { total: activities, upcoming },
     groups: { total: groups },
+    referrals: { held: heldReferrals },
     recentActions: recent,
   });
 };

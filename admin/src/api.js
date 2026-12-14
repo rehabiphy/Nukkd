@@ -69,6 +69,10 @@ export const api = {
   report: (id) => request('GET', `/reports/${id}`),
   updateReport: (id, body) => request('PATCH', `/reports/${id}`, body),
   actions: (params) => request('GET', `/actions?${toQuery(params)}`),
+
+  // Refer & Grow
+  referrals: (params) => request('GET', `/referrals?${toQuery(params)}`),
+  reviewReferral: (id, decision, reason) => request('PATCH', `/referrals/${id}`, { decision, reason }),
 };
 
 // Filters as a query string, leaving out empty ones.

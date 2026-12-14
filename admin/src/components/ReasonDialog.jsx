@@ -7,6 +7,7 @@ export default function ReasonDialog({
   intro,
   confirmLabel,
   reasons = [],
+  reasonLabel = 'Reason (the owner is told this)',
   initialReason = '',
   typeToConfirm = null,
   onSubmit,
@@ -52,7 +53,7 @@ export default function ReasonDialog({
           </div>
         ) : null}
         <label className="field">
-          <span>Reason (the owner is told this)</span>
+          <span>{reasonLabel}</span>
           <textarea rows={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
         {errors.reason ? <p className="field-error">{errors.reason}</p> : null}

@@ -51,7 +51,7 @@ export const CONNECTION_PREFERENCES = ['open', 'shared_interests', 'closed'];
 export const SAVED_KINDS = ['listing', 'shop', 'post', 'activity', 'profile'];
 // 'moderation': something of yours was removed by Nukkd's admins. Always
 // delivered: it has no switch in Settings.
-export const NOTIFICATION_TYPES = ['message', 'comment', 'listing', 'shop', 'activity', 'community', 'connection', 'moderation'];
+export const NOTIFICATION_TYPES = ['message', 'comment', 'listing', 'shop', 'activity', 'community', 'connection', 'referral', 'moderation'];
 // Everything in the app can be reported.
 export const REPORT_TARGET_TYPES = ['listing', 'shop', 'post', 'comment', 'activity', 'group', 'user', 'conversation'];
 // 'adult': sexual or adult content. Ids match the app's REPORT_REASONS.
@@ -72,6 +72,7 @@ export const DEFAULT_NOTIFICATION_PREFS = {
   activity: true,
   community: false,
   connection: true,
+  referral: true,
 };
 
 // Pilot localities. Ids match the app so saved data lines up. `live` areas are
@@ -89,3 +90,18 @@ export const LOCALITIES = [
 // Shop hours and "today"/"weekend" filters are evaluated in the neighbourhood's
 // time zone, not the server's.
 export const TIME_ZONE = process.env.APP_TIME_ZONE || 'Asia/Kolkata';
+
+// ---- Refer & Grow (services/referralService.js) ----
+// Badges for successful referrals: recognition only, never money or credits.
+export const REFERRAL_BADGES = [
+  { id: 'first_connector', name: 'First Connector', threshold: 1 },
+  { id: 'neighbourhood_connector', name: 'Neighbourhood Connector', threshold: 5 },
+  { id: 'community_builder', name: 'Community Builder', threshold: 10 },
+  { id: 'local_champion', name: 'Local Champion', threshold: 25 },
+  { id: 'nukkd_ambassador', name: 'NUKKD Ambassador', threshold: 50 },
+];
+
+// pending: joined with a code, not active yet. successful: counts towards
+// badges and the leaderboard. held: looked suspicious, waiting for an admin.
+// rejected: an admin decided it does not count.
+export const REFERRAL_STATUSES = ['pending', 'successful', 'held', 'rejected'];

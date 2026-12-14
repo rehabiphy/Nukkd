@@ -149,6 +149,41 @@ describe('sign up', () => {
     act(() => tree.unmount());
   });
 
+  test('an invite code entered at sign-up is sent with the account', async () => {
+    apiClient.post.mockResolvedValueOnce({ data: { message: 'Registration successful! Please check your email for the OTP.' } });
+    const { tree, props } = render('signup');
+    type(tree, 'input-signup-name', 'Asha Kulkarni');
+    type(tree, 'input-signup-email', 'asha@example.com');
+    type(tree, 'input-signup-password', 'neighbour1');
+    type(tree, 'input-signup-invite', ' AB3K9Q ');
+    await press(tree, 'btn-signup-submit');
+    expect(apiClient.post).toHaveBeenCalledWith('/auth/register', {
+      fullName: 'Asha Kulkarni',
+      email: 'asha@example.com',
+      password: 'neighbour1',
+      referralCode: 'AB3K9Q',
+    });
+    expect(props.onNext).toHaveBeenCalledWith('email_verify');
+    act(() => tree.unmount());
+  });
+
+  test('a wrong invite code is shown on its field', async () => {
+    apiClient.post.mockRejectedValueOnce(
+      apiError('Check the highlighted fields.', {
+        fieldErrors: { referralCode: 'This invite code is not valid. Check it, or leave it empty.' },
+      }),
+    );
+    const { tree, props } = render('signup');
+    type(tree, 'input-signup-name', 'Asha Kulkarni');
+    type(tree, 'input-signup-email', 'asha@example.com');
+    type(tree, 'input-signup-password', 'neighbour1');
+    type(tree, 'input-signup-invite', 'ZZZZZZ');
+    await press(tree, 'btn-signup-submit');
+    expect(textOf(tree)).toContain('This invite code is not valid. Check it, or leave it empty.');
+    expect(props.onNext).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+  });
+
   test('a taken email shows the server reason on the field and stays', async () => {
     apiClient.post.mockRejectedValueOnce(
       apiError('An account with this email already exists. Log in instead.', {

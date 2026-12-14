@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Share, Text } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { ToastProvider } from '../src/core/components';
 import { NavigationProvider, useNav } from '../src/core/navigation/NavigationContext';
@@ -672,5 +672,112 @@ describe('number field', () => {
     expect(box(tree).props.value).toBe('21');
     await pressByLabel(tree, 'Decrease How many can come');
     expect(onChange).toHaveBeenLastCalledWith(20);
+  });
+});
+
+describe('Refer & Grow', () => {
+  const SUMMARY = {
+    code: 'AB3K9Q',
+    link: 'https://nukkd.rehabiphy.com/?ref=AB3K9Q#download',
+    canRedeem: true,
+    leaderboardOptIn: false,
+    stats: { invited: 3, successful: 1, pending: 2, held: 0 },
+    badges: [
+      { id: 'first_connector', name: 'First Connector', threshold: 1, earned: true, earnedAt: Date.UTC(2026, 11, 2) },
+      { id: 'neighbourhood_connector', name: 'Neighbourhood Connector', threshold: 5, earned: false, earnedAt: null },
+    ],
+    current: { id: 'first_connector', name: 'First Connector', threshold: 1 },
+    next: { id: 'neighbourhood_connector', name: 'Neighbourhood Connector', threshold: 5, remaining: 4 },
+    referrals: [
+      { id: 'r1', user: { id: 'u_newbie', displayName: 'Neha Joshi' }, status: 'pending', step: 'activity', joinedAt: 1, successfulAt: null },
+      { id: 'r2', user: { id: 'u_star', displayName: 'Sameer Rao' }, status: 'successful', step: 'successful', joinedAt: 1, successfulAt: 2 },
+    ],
+  };
+  const BOARD = {
+    month: '2026-12',
+    scope: 'all',
+    city: '',
+    entries: [{ rank: 1, user: { id: 'u_champ', displayName: 'Kavya Iyer' }, count: 7, badge: { id: 'neighbourhood_connector', name: 'Neighbourhood Connector' }, isMe: false }],
+    me: { count: 1, rank: null, optIn: false },
+  };
+
+  test('Friends shows your code to share, and leads to Refer & Grow', async () => {
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    mockApi({ 'GET /referrals/me': SUMMARY, 'GET /referrals/leaderboard': BOARD }, { unrouted: 'stall' });
+    const tree = await mount(<RootNavigator />);
+    await go('Connections');
+    expect(textOf(tree)).toContain('AB3K9Q');
+    await pressByLabel(tree, 'Share invite');
+    expect(share).toHaveBeenCalledWith({ message: expect.stringContaining('AB3K9Q') });
+    share.mockRestore();
+  });
+
+  test('Refer & Grow shows your numbers, badges, referrals and the leaderboard', async () => {
+    mockApi({ 'GET /referrals/me': SUMMARY, 'GET /referrals/leaderboard': BOARD }, { unrouted: 'stall' });
+    const tree = await mount(<RootNavigator />);
+    await go('ReferAndGrow');
+    const text = textOf(tree);
+    expect(text).toContain('AB3K9Q');
+    expect(text).toContain('Total invites');
+    expect(text).toContain('4 more successful referrals to Neighbourhood Connector');
+    expect(text).toContain('Neha Joshi');
+    expect(text).toContain('waiting for their first post');
+    expect(text).toContain('Kavya Iyer');
+    expect(text).toContain('cannot be exchanged for money');
+    expect(labels(tree).some((l) => /First Connector badge, earned/.test(l))).toBe(true);
+  });
+
+  test('agreeing to appear on the leaderboard is saved', async () => {
+    const calls = mockApi(
+      {
+        'GET /referrals/me': SUMMARY,
+        'GET /referrals/leaderboard': BOARD,
+        'PUT /referrals/leaderboard-consent': ({ body }) => ({ leaderboardOptIn: body.optIn }),
+      },
+      { unrouted: 'stall' },
+    );
+    const tree = await mount(<RootNavigator />);
+    await go('ReferAndGrow');
+    const toggle = tree.root.find((n) => n.props.accessibilityLabel === 'Show me on the leaderboard' && n.props.onValueChange);
+    await act(async () => toggle.props.onValueChange(true));
+    await settle();
+    expect(calls.find((c) => c.path === '/referrals/leaderboard-consent').body).toEqual({ optIn: true });
+    expect(getState().referrals.leaderboardOptIn).toBe(true);
+  });
+
+  test("a new member can enter a friend's code", async () => {
+    const calls = mockApi(
+      {
+        'GET /referrals/me': SUMMARY,
+        'GET /referrals/leaderboard': BOARD,
+        'POST /referrals/redeem': { id: 'u_aarav', displayName: 'Aarav Shah', interests: [], connectionStatus: 'connected' },
+      },
+      { unrouted: 'stall' },
+    );
+    const tree = await mount(<RootNavigator />);
+    await go('ReferAndGrow');
+    await pressByLabel(tree, "Have a friend's invite code?");
+    const field = tree.root.find((n) => n.props.accessibilityLabel === 'Invite code' && n.props.onChangeText);
+    await act(async () => field.props.onChangeText('xy7-p2q'));
+    await pressByLabel(tree, 'Add friend');
+    expect(calls.find((c) => c.path === '/referrals/redeem').body).toEqual({ code: 'xy7-p2q' });
+    expect(getState().connections.some((c) => c.status === 'accepted' && [c.fromUserId, c.toUserId].includes('u_aarav'))).toBe(true);
+    expect(labels(tree)).not.toContain("Have a friend's invite code?");
+  });
+
+  test('the leaderboard switches to last month', async () => {
+    const calls = mockApi(
+      {
+        'GET /referrals/me': SUMMARY,
+        'GET /referrals/leaderboard': ({ params }) => ({ ...BOARD, month: params.month || '2026-12' }),
+      },
+      { unrouted: 'stall' },
+    );
+    const tree = await mount(<RootNavigator />);
+    await go('Leaderboard');
+    expect(textOf(tree)).toContain('Kavya Iyer');
+    expect(textOf(tree)).toContain('December 2026');
+    await pressByLabel(tree, 'November 2026');
+    expect(calls.some((c) => c.path === '/referrals/leaderboard' && c.params.month === '2026-11')).toBe(true);
   });
 });

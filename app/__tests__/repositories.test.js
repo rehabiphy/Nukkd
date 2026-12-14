@@ -8,10 +8,12 @@ import {
   communityRepository,
   connectionsRepository,
   inboxRepository,
+  inviteMessage,
   listingsRepository,
   moderationRepository,
   notificationsRepository,
   profileRepository,
+  referralsRepository,
   savedRepository,
   searchRepository,
   shopsRepository,
@@ -772,5 +774,92 @@ describe('helpers', () => {
     expect(formatPrice(650)).toBe('₹650');
     expect(formatPrice(52000)).toBe('₹52,000');
     expect(formatPrice(1250000)).toBe('₹12,50,000');
+  });
+});
+
+describe('Refer & Grow', () => {
+  const SUMMARY = {
+    code: 'AB3K9Q',
+    link: 'https://nukkd.rehabiphy.com/?ref=AB3K9Q#download',
+    canRedeem: true,
+    leaderboardOptIn: false,
+    stats: { invited: 2, successful: 1, pending: 1, held: 0 },
+    badges: [],
+    current: null,
+    next: { id: 'neighbourhood_connector', name: 'Neighbourhood Connector', threshold: 5, remaining: 4 },
+    referrals: [
+      {
+        id: 'r1',
+        user: { id: 'u_newbie', displayName: 'Neha Joshi', avatarUri: null, localityId: null },
+        status: 'pending',
+        step: 'profile',
+        joinedAt: 1,
+        successfulAt: null,
+      },
+    ],
+  };
+
+  test('your summary loads, and the people you invited can be opened', async () => {
+    mockApi({ 'GET /referrals/me': SUMMARY });
+    expect(referralsRepository.summary(getState())).toBeNull();
+    await referralsRepository.loadSummary();
+    expect(referralsRepository.summary(getState()).stats.successful).toBe(1);
+    expect(profileRepository.getUser(getState(), 'u_newbie').displayName).toBe('Neha Joshi');
+  });
+
+  test('the shared message carries the code and the link', () => {
+    const message = inviteMessage(SUMMARY);
+    expect(message).toContain('AB3K9Q');
+    expect(message).toContain(SUMMARY.link);
+  });
+
+  test("entering a friend's code adds them to Friends, once", async () => {
+    setState((s) => ({ ...s, referrals: SUMMARY }));
+    const calls = mockApi({
+      'POST /referrals/redeem': { id: 'u_aarav', displayName: 'Aarav Shah', interests: [], connectionStatus: 'connected' },
+    });
+    expect(connectionsRepository.statusWith(getState(), 'u_aarav')).toBe('none');
+    const friend = await referralsRepository.redeem(' ab3k9q ');
+    expect(calls[0]).toMatchObject({ method: 'POST', path: '/referrals/redeem', body: { code: 'ab3k9q' } });
+    expect(friend.displayName).toBe('Aarav Shah');
+    expect(connectionsRepository.list(getState()).connected).toContain('u_aarav');
+    expect(referralsRepository.summary(getState()).canRedeem).toBe(false);
+  });
+
+  test('a wrong code explains why and adds no one', async () => {
+    setState((s) => ({ ...s, referrals: SUMMARY }));
+    mockApi({
+      'POST /referrals/redeem': () => {
+        throw serverError(400, 'This invite code is not valid.', { code: 'This invite code is not valid.' });
+      },
+    });
+    await expect(referralsRepository.redeem('ZZZZZZ')).rejects.toThrow('This invite code is not valid.');
+    expect(referralsRepository.summary(getState()).canRedeem).toBe(true);
+  });
+
+  test('leaderboards are kept per month and place, and reload after consent changes', async () => {
+    setState((s) => ({ ...s, referrals: SUMMARY }));
+    const board = (month, scope) => ({
+      month,
+      scope,
+      city: '',
+      entries: [{ rank: 1, user: { id: 'u_champ', displayName: 'Champ' }, count: 9, badge: null, isMe: false }],
+      me: { count: 0, rank: null, optIn: false },
+    });
+    const calls = mockApi({
+      'GET /referrals/leaderboard': ({ params }) => board(params.month || '2026-12', params.scope || 'city'),
+      'PUT /referrals/leaderboard-consent': ({ body }) => ({ leaderboardOptIn: body.optIn }),
+    });
+    await referralsRepository.loadLeaderboard();
+    await referralsRepository.loadLeaderboard({ month: '2026-11', scope: 'all' });
+    expect(referralsRepository.leaderboard(getState()).month).toBe('2026-12');
+    expect(referralsRepository.leaderboard(getState(), { month: '2026-11', scope: 'all' }).scope).toBe('all');
+    expect(calls[1].params).toEqual({ month: '2026-11', scope: 'all' });
+    expect(profileRepository.getUser(getState(), 'u_champ')).toBeTruthy();
+
+    await expect(referralsRepository.setLeaderboardOptIn(true)).resolves.toBe(true);
+    expect(calls[2].body).toEqual({ optIn: true });
+    expect(referralsRepository.summary(getState()).leaderboardOptIn).toBe(true);
+    expect(referralsRepository.leaderboard(getState())).toBeNull();
   });
 });

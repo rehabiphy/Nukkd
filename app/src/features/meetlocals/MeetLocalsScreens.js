@@ -1,6 +1,19 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { Check, EyeOff, Filter, MessageCircle, Send, Shield, Sparkles, UserCheck, UserRoundCheck, UserSearch, Users, X } from 'lucide-react-native';
+import {
+  Check,
+  EyeOff,
+  Filter,
+  MessageCircle,
+  Send,
+  Shield,
+  Sparkles,
+  UserCheck,
+  UserRoundCheck,
+  UserSearch,
+  Users,
+  X,
+} from 'lucide-react-native';
 import {
   AppHeader,
   Badge,
@@ -33,6 +46,7 @@ import { INTERESTS, VISIBILITY_OPTIONS, labelFor } from '../../data/catalog';
 import { connectionsRepository, inboxRepository, profileRepository } from '../../data/repositories';
 import { useAppState } from '../../data/store';
 import { ProfileButton } from '../common/HeaderBits';
+import { InviteCard } from '../referrals/ReferralScreens';
 
 // ---- Meet tab: landing and discovery feed --------------------------------------------
 
@@ -202,13 +216,14 @@ export const ConnectionsScreen = () => {
 
   return (
     <Screen header={<AppHeader title="Friends" subtitle={`${pluralize(connected.length, 'friend')} nearby`} />}>
+      <InviteCard />
       {empty && remote.status !== 'ready' ? (
         <NotFoundGate remote={remote} />
       ) : empty ? (
         <EmptyState
           icon={UserSearch}
           title="No connections yet"
-          message="Find people nearby who share your interests and send a request."
+          message="Invite friends with your code, or find people nearby who share your interests."
           actionLabel="Find people"
           onAction={() => nav.switchTab('meet')}
         />

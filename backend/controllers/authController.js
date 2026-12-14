@@ -7,6 +7,7 @@ import { CONNECTION_PREFERENCES, DEFAULT_NOTIFICATION_PREFS, PROFILE_VISIBILITY 
 import Locality from '../models/Locality.js';
 import { fitLocalityToCity, localityFor } from '../services/localityService.js';
 import { SUSPENDED_MESSAGE } from '../services/userService.js';
+import { canRedeem, findReferrer, startReferral } from '../services/referralService.js';
 
 // Profile, privacy and settings fields the app's screens use, added to every
 // account response next to the original fields.
@@ -53,6 +54,10 @@ export const registerUser = async (req, res) => {
     if (fullName.length < 2) errors.fullName = 'Enter your name.';
     if (!EMAIL_PATTERN.test(email)) errors.email = 'Enter a valid email address.';
     if (password.length < MIN_PASSWORD) errors.password = `Use at least ${MIN_PASSWORD} characters.`;
+    // An optional invite code: they become friends with its owner once verified.
+    const referralInput = String(req.body.referralCode || '').trim();
+    const referrer = referralInput ? await findReferrer(referralInput) : null;
+    if (referralInput && !referrer) errors.referralCode = 'This invite code is not valid. Check it, or leave it empty.';
     if (Object.keys(errors).length) {
       return res.status(400).json({ message: 'Check the highlighted fields.', errors });
     }
@@ -77,6 +82,7 @@ export const registerUser = async (req, res) => {
       userExists.password = password;
       userExists.otp = otp;
       userExists.otpExpires = otpExpires;
+      userExists.referredBy = referrer?._id || null;
       user = await userExists.save();
     } else {
       user = await User.create({
@@ -85,6 +91,7 @@ export const registerUser = async (req, res) => {
         password,
         otp,
         otpExpires,
+        referredBy: referrer?._id || null,
       });
     }
 
@@ -196,6 +203,8 @@ export const verifyOtp = async (req, res) => {
     user.otp = undefined;
     user.otpExpires = undefined;
     await user.save();
+    // Signed up with an invite code: friends with its owner from now on.
+    await startReferral(user);
 
     if (user.suspendedAt) {
 
@@ -294,12 +303,29 @@ export const googleLogin = async (req, res) => {
 
     }
 
+    // "Sign up with Google" with an invite code. A wrong code does not stop
+    // the sign-in: the app says so, and it can be entered later in Refer & Grow.
+    let referralApplied;
+    if (req.body?.referralCode) {
+      const referrer = await findReferrer(req.body.referralCode);
+      referralApplied = false;
+      if (referrer && String(referrer._id) !== String(user._id) && canRedeem(user)) {
+        // One person refers each member, so only if none has yet.
+        const claimed = await User.updateOne({ _id: user._id, referredBy: null }, { referredBy: referrer._id });
+        if (claimed.modifiedCount) {
+          user.referredBy = referrer._id;
+          referralApplied = await startReferral(user);
+        }
+      }
+    }
+
     res.json({
       _id: user._id,
       fullName: user.fullName,
       email: user.email,
       profilePicUrl: user.profilePicUrl,
       token: generateToken(user._id),
+      ...(referralApplied === undefined ? {} : { referralApplied }),
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

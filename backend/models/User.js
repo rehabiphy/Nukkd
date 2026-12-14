@@ -108,6 +108,15 @@ const userSchema = mongoose.Schema(
       default: true,
     },
     blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // ---- Invites (services/referralService.js) ----
+    // The code this user shares; made the first time they open Friends.
+    referralCode: { type: String, unique: true, sparse: true },
+    // Whose code they joined with. Set at sign-up; they become friends once
+    // the account is verified.
+    referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    // Consent to appear on the public Refer & Grow leaderboard. Off until
+    // they turn it on.
+    leaderboardOptIn: { type: Boolean, default: false },
     // ---- Suspension (admin panel) ----
     // A suspended account cannot sign in or use the API, and everything it
     // posted is left out of every list (see excludedUserIds).

@@ -16,6 +16,7 @@ export { MAX_REVIEW_PHOTOS, MAX_SHOP_PHOTOS, shopsRepository } from './shopsRepo
 export { communityRepository } from './communityRepository';
 export { activitiesRepository } from './activitiesRepository';
 export { connectionsRepository } from './connectionsRepository';
+export { inviteMessage, referralsRepository } from './referralsRepository';
 export { inboxRepository } from './inboxRepository';
 export {
   notificationsRepository,

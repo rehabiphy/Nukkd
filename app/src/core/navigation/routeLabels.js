@@ -46,6 +46,8 @@ export const ROUTE_LABELS = {
 
   MeetLocals: 'Meet',
   Connections: 'Friends',
+  ReferAndGrow: 'Refer & Grow',
+  Leaderboard: 'Leaderboard',
 
   EditProfile: 'Edit profile',
   MyPosts: 'My posts',

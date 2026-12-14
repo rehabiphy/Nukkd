@@ -96,3 +96,28 @@ describe('Google sign-in errors', () => {
     expect(googleSignInError(null)).toMatch(/Could not sign in with Google/);
   });
 });
+
+describe('Sign up with Google and an invite code', () => {
+  test('the code typed on the sign-up screen goes with the Google token', async () => {
+    GoogleSignin.signIn.mockResolvedValue({ type: 'success', data: { idToken: 'google-id-token', user: {} } });
+    apiClient.post.mockResolvedValue({ data: { token: 'nukkd-jwt', fullName: 'Asha K', email: 'asha@gmail.com', referralApplied: true } });
+    const props = { currentScreen: 'signup', onNext: jest.fn(), onPrev: jest.fn(), userData: EMPTY, setUserData: jest.fn() };
+    let tree;
+    act(() => {
+      tree = ReactTestRenderer.create(<SplashWelcome {...props} />);
+    });
+    const invite = tree.root.find((n) => n.props.id === 'input-signup-invite' && typeof n.props.onChangeText === 'function');
+    act(() => invite.props.onChangeText('AB3K9Q'));
+    const button = tree.root.find(
+      (n) => typeof n.props.onPress === 'function' && n.props.accessibilityRole === 'button' && /Sign up with Google/.test(textOf(n)),
+    );
+    // A real tap passes the press event, which must not be taken for a code.
+    await act(async () => {
+      await button.props.onPress({ nativeEvent: {} });
+    });
+    act(() => tree.unmount());
+
+    expect(apiClient.post).toHaveBeenCalledWith('/auth/google-login', { idToken: 'google-id-token', referralCode: 'AB3K9Q' });
+    expect(props.onNext).toHaveBeenCalledWith('location_perm');
+  });
+});

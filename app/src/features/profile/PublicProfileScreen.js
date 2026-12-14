@@ -63,6 +63,7 @@ import {
   shopsRepository,
 } from '../../data/repositories';
 import { useAppState } from '../../data/store';
+import { badgeIcon } from '../referrals/ReferralScreens';
 
 // Everything shown here is what the person chose to make public: display
 // name, avatar, bio, interests and a general locality. No phone number, email
@@ -236,6 +237,9 @@ export const PublicProfileScreen = ({ route }) => {
           <RatingStars rating={reputation.average} count={reputation.count} />
           <Text style={type.caption}>· Member since {formatDate(user.joinedAt)} {new Date(user.joinedAt).getFullYear()}</Text>
         </View>
+        {user.referralBadge ? (
+          <StatusPill label={user.referralBadge.name} icon={badgeIcon(user.referralBadge.id)} tone="success" style={styles.centerSelf} />
+        ) : null}
         {status === 'incoming' ? <StatusPill label={`${firstName} wants to connect`} icon={UserPlus} tone="primary" style={styles.centerSelf} /> : null}
         {status === 'outgoing' ? <StatusPill label="Request sent" icon={Clock} tone="warning" style={styles.centerSelf} /> : null}
         {status === 'connected' ? <StatusPill label="Connected" icon={UserCheck} tone="success" style={styles.centerSelf} /> : null}

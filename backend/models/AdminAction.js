@@ -7,6 +7,7 @@ const adminActionSchema = mongoose.Schema(
   {
     adminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', required: true },
     // remove | restore | suspend | unsuspend | delete_user | dismiss_report | reopen_report | verify_shop | reject_shop
+    // | approve_referral | reject_referral
     action: { type: String, required: true },
     kind: { type: String, required: true },
     targetId: { type: String, required: true },
